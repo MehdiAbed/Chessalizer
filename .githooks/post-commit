@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Hook post-commit : lance l'agent IA "unit-test-writer" en arrière-plan
+# pour générer les tests unitaires du code Java modifié dans le commit.
+#
+# Désactiver ponctuellement :  SKIP_CLAUDE_TESTS=1 git commit ...
+# Suivre l'exécution :         tail -f .git/claude-tests.log
+
+[ -n "$SKIP_CLAUDE_TESTS" ] && exit 0
+
+GIT_DIR="$(git rev-parse --git-dir)"
+
+# Pas pendant un rebase / merge / cherry-pick
+if [ -d "$GIT_DIR/rebase-merge" ] || [ -d "$GIT_DIR/rebase-apply" ] \
+   || [ -f "$GIT_DIR/MERGE_HEAD" ] || [ -f "$GIT_DIR/CHERRY_PICK_HEAD" ]; then
+  exit 0
+fi
+
+# Ne pas boucler sur les commits générés par l'agent lui-même
+if git log -1 --format=%B | grep -q '\[auto-tests\]'; then
+  exit 0
+fi
+
+# Uniquement si le commit touche du code de production Java
+CHANGED="$(git diff-tree --no-commit-id --name-only -r --diff-filter=AM HEAD -- 'src/main/java/*.java')"
+[ -z "$CHANGED" ] && exit 0
+
+if ! command -v claude >/dev/null 2>&1; then
+  echo "[auto-tests] CLI 'claude' introuvable, génération de tests ignorée." >&2
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+SHA="$(git rev-parse HEAD)"
+LOG="$GIT_DIR/claude-tests.log"
+
+nohup bash "$ROOT/.githooks/claude-test-agent.sh" "$SHA" >>"$LOG" 2>&1 </dev/null &
+disown 2>/dev/null
+
+echo "[auto-tests] Agent de tests lancé en arrière-plan pour ${SHA:0:7} (log : $LOG)"
+exit 0

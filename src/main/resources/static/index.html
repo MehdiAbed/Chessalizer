@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chessalizer</title>
+  <style>
+    :root {
+      --bg: #f6f5f2; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --border: #e2e0db;
+      --accent: #2f6f4f; --accent-text: #ffffff;
+      --book: #8a6d4b; --best: #2f8f5b; --good: #6aa84f; --inaccuracy: #d4a017; --mistake: #e07b24; --blunder: #d0392b;
+      --white-area: #ffffff; --black-area: #3a3a3c; --grid: #d8d6d0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161618; --panel: #1f1f22; --text: #ececee; --muted: #9a9aa0; --border: #333338;
+        --accent: #4fa577; --accent-text: #0e1a13;
+        --white-area: #d9d9dc; --black-area: #2a2a2e; --grid: #3a3a40;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    textarea {
+      width: 100%; min-height: 140px; resize: vertical; padding: 10px;
+      font: 13px/1.4 ui-monospace, Consolas, monospace;
+      background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+    button {
+      font: inherit; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    }
+    button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .spacer { flex: 1; }
+    .status { color: var(--muted); font-size: 14px; }
+    .error {
+      border: 1px solid var(--blunder); color: var(--blunder); border-radius: 8px;
+      padding: 10px 12px; margin-top: 12px; display: none;
+    }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .summary h3 { margin: 0 0 8px; font-size: 15px; }
+    .counts { display: flex; flex-wrap: wrap; gap: 6px; }
+    .avg { color: var(--muted); font-size: 14px; margin-top: 8px; }
+    .badge {
+      display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      color: #fff; white-space: nowrap;
+    }
+    .BOOK { background: var(--book); } .BEST { background: var(--best); } .GOOD { background: var(--good); }
+    .INACCURACY { background: var(--inaccuracy); } .MISTAKE { background: var(--mistake); }
+    .BLUNDER { background: var(--blunder); }
+    svg { width: 100%; height: auto; display: block; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: 13px; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.san { font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
+    #results { display: none; }
+    .opening { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+    .opening .eco { font-family: ui-monospace, Consolas, monospace; color: var(--muted); }
+    .opening .name { font-size: 17px; font-weight: 600; }
+    .opening .book-count { color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Chessalizer</h1>
+  <p class="sub">Colle une partie au format PGN : Stockfish évalue chaque coup.</p>
+
+  <section class="panel">
+    <textarea id="pgn" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 ..."></textarea>
+    <div class="row">
+      <span class="status">Exemples :</span>
+      <button data-example="berger">Mat du Berger</button>
+      <button data-example="opera">Partie de l'Opéra</button>
+      <button data-example="illegal">Coup illégal</button>
+      <span class="spacer"></span>
+      <span class="status" id="status"></span>
+      <button class="primary" id="analyze">Analyser</button>
+    </div>
+    <div class="error" id="error"></div>
+  </section>
+
+  <div id="results">
+    <section class="panel opening" id="opening"></section>
+    <section class="panel summary" id="summary"></section>
+    <section class="panel">
+      <h3 style="margin:0 0 8px;font-size:15px">Évaluation (point de vue des Blancs)</h3>
+      <div id="chart"></div>
+    </section>
+    <section class="panel table-wrap">
+      <table>
+        <thead>
+        <tr><th>#</th><th>Camp</th><th>Coup</th><th>Phase</th>
+          <th class="num">Avant</th><th class="num">Après</th><th class="num">Perte</th><th>Classement</th></tr>
+        </thead>
+        <tbody id="moves"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+
+<script>
+  const EXAMPLES = {
+    berger: '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#',
+    opera: '[Event "Paris"]\n[White "Morphy"]\n[Black "Duke Karl / Count Isouard"]\n\n' +
+      '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 ' +
+      '8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 ' +
+      '14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0',
+    illegal: '1. e4 e5 2. Ke3 Ke6 3. Ke5'
+  };
+  const LABELS = { BOOK: 'Théorique', BEST: 'Meilleur', GOOD: 'Bon', INACCURACY: 'Imprécision', MISTAKE: 'Erreur', BLUNDER: 'Gaffe' };
+  const PHASES = { OPENING: 'Ouverture', MIDDLEGAME: 'Milieu', ENDGAME: 'Finale' };
+  const $ = id => document.getElementById(id);
+
+  document.querySelectorAll('[data-example]').forEach(b =>
+    b.addEventListener('click', () => { $('pgn').value = EXAMPLES[b.dataset.example]; }));
+  $('analyze').addEventListener('click', analyze);
+  $('pgn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) analyze(); });
+
+  async function analyze() {
+    const pgn = $('pgn').value.trim();
+    $('error').style.display = 'none';
+    if (!pgn) return showError('Colle une partie avant de lancer l\'analyse.');
+    $('analyze').disabled = true;
+    const started = performance.now();
+    $('status').textContent = 'Analyse en cours…';
+    try {
+      const res = await fetch('/api/analysis', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: pgn });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.detail || `Erreur ${res.status}`);
+      render(data);
+      $('status').textContent = `${data.moves.length} demi-coups en ${((performance.now() - started) / 1000).toFixed(1)} s`;
+    } catch (e) {
+      $('status').textContent = '';
+      showError(e.message === 'Failed to fetch' ? 'Serveur injoignable : l\'application est-elle lancée ?' : e.message);
+    } finally {
+      $('analyze').disabled = false;
+    }
+  }
+
+  function showError(msg) {
+    $('error').textContent = msg;
+    $('error').style.display = 'block';
+    $('results').style.display = 'none';
+  }
+
+  function badge(c) { return `<span class="badge ${c}">${LABELS[c]}</span>`; }
+  function fmt(cp) { return (cp > 0 ? '+' : '') + (cp / 100).toFixed(2); }
+  function esc(s) { return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function render(data) {
+    const moves = data.moves;
+    $('results').style.display = 'block';
+
+    // Ouverture
+    const o = data.opening;
+    $('opening').innerHTML = o
+      ? `<span class="eco">${esc(o.eco)}</span><span class="name">${esc(o.name)}</span>
+         <span class="book-count">${data.bookMoves} demi-coup${data.bookMoves > 1 ? 's' : ''} théorique${data.bookMoves > 1 ? 's' : ''}</span>`
+      : '<span class="book-count">Ouverture non reconnue : la partie sort de la théorie dès le premier coup.</span>';
+
+    // Résumé par camp (les coups théoriques ne comptent pas dans la perte moyenne)
+    $('summary').innerHTML = ['WHITE', 'BLACK'].map(color => {
+      const mine = moves.filter(m => m.color === color);
+      const judged = mine.filter(m => !m.book);
+      const avg = judged.length ? Math.round(judged.reduce((s, m) => s + m.cpLoss, 0) / judged.length) : 0;
+      const counts = Object.keys(LABELS).map(c => {
+        const n = mine.filter(m => m.classification === c).length;
+        return n ? `<span class="badge ${c}">${n} ${LABELS[c]}</span>` : '';
+      }).join('');
+      return `<div><h3>${color === 'WHITE' ? 'Blancs' : 'Noirs'}</h3>
+        <div class="counts">${counts || '<span class="status">aucun coup</span>'}</div>
+        <div class="avg">Perte moyenne hors théorie : ${avg} centipions</div></div>`;
+    }).join('');
+
+    // Tableau
+    $('moves').innerHTML = moves.map(m => `<tr>
+      <td>${Math.ceil(m.ply / 2)}${m.color === 'WHITE' ? '.' : '…'}</td>
+      <td>${m.color === 'WHITE' ? 'Blancs' : 'Noirs'}</td>
+      <td class="san">${esc(m.san)}</td>
+      <td>${PHASES[m.phase]}</td>
+      <td class="num">${fmt(m.cpBefore)}</td>
+      <td class="num">${fmt(m.cpAfter)}</td>
+      <td class="num">${m.cpLoss}</td>
+      <td>${badge(m.classification)}</td></tr>`).join('');
+
+    renderChart(moves);
+  }
+
+  function renderChart(moves) {
+    // Évaluation vue des Blancs, bornée à ±1000 puis écrasée pour lisibilité
+    const white = m => m.color === 'WHITE' ? m.cpAfter : -m.cpAfter;
+    const first = moves[0].color === 'WHITE' ? moves[0].cpBefore : -moves[0].cpBefore;
+    const evals = [first, ...moves.map(white)];
+    const W = 900, H = 200, pad = 4;
+    const squash = cp => Math.tanh(cp / 400);
+    const x = i => pad + i * (W - 2 * pad) / Math.max(1, evals.length - 1);
+    const y = cp => H / 2 - squash(cp) * (H / 2 - pad);
+    const line = evals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    const area = `${x(0)},${H} ${line} ${x(evals.length - 1)},${H}`;
+    const dots = moves.map((m, i) => ['MISTAKE', 'BLUNDER', 'INACCURACY'].includes(m.classification)
+      ? `<circle cx="${x(i + 1)}" cy="${y(evals[i + 1])}" r="5" fill="var(--${m.classification.toLowerCase()})">
+           <title>${Math.ceil(m.ply / 2)}${m.color === 'WHITE' ? '.' : '…'} ${esc(m.san)} — ${LABELS[m.classification]}</title></circle>`
+      : '').join('');
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe d'évaluation">
+      <rect width="${W}" height="${H}" fill="var(--black-area)" rx="6"/>
+      <polygon points="${area}" fill="var(--white-area)"/>
+      <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--grid)" stroke-dasharray="4 4"/>
+      ${dots}</svg>`;
+  }
+</script>
+</body>
+</html>
