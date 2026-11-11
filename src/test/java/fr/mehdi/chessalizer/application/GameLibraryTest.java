@@ -1,5 +1,7 @@
 package fr.mehdi.chessalizer.application;
 
+import fr.mehdi.chessalizer.domain.service.OpeningClassifier;
+
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.GameOutcome;
 import fr.mehdi.chessalizer.domain.model.ImportedGame;

@@ -24,7 +24,7 @@ class PositionEvaluatorTest {
         return new PositionEvaluator(fen -> {
             calls.add(fen);
             return score;
-        });
+        }, new fr.mehdi.chessalizer.infrastructure.storage.InMemoryEvaluationCache());
     }
 
     @Test
@@ -43,7 +43,7 @@ class PositionEvaluatorTest {
 
     @Test
     void sharedCacheAvoidsEngineCalls() {
-        var cache = fr.mehdi.chessalizer.domain.port.EvaluationCache.inMemory();
+        var cache = new fr.mehdi.chessalizer.infrastructure.storage.InMemoryEvaluationCache();
         cache.put(PositionEvaluator.key(START), 55);
         var e = new PositionEvaluator(fen -> {
             calls.add(fen);
@@ -68,7 +68,7 @@ class PositionEvaluatorTest {
         var e = new PositionEvaluator(fen -> {
             if (attempts[0]++ == 0) throw new IllegalStateException("down");
             return EngineScore.cp(7);
-        });
+        }, new fr.mehdi.chessalizer.infrastructure.storage.InMemoryEvaluationCache());
         assertThrows(IllegalStateException.class, () -> e.evaluate(START));
         assertEquals(7, e.evaluate(START));
     }

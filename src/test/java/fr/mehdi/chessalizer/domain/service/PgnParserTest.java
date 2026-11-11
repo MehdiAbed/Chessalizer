@@ -1,4 +1,4 @@
-package fr.mehdi.chessalizer.application;
+package fr.mehdi.chessalizer.domain.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

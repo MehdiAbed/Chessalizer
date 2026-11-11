@@ -212,6 +212,54 @@ class GameAnalyzerTest {
         else assertTrue(last.brilliant());
     }
 
+    // ---------------------------------------------------------------- séquences critiques
+
+    /** Scores (point de vue du camp au trait) : les Noirs gaffent avec 3... Nf6 ?? (mat en 1 ensuite). */
+    static FakeEngine bergerEngine() {
+        return new FakeEngine(EngineScore.cp(20), EngineScore.cp(-20), EngineScore.cp(30), EngineScore.cp(-30),
+                EngineScore.cp(20), EngineScore.cp(0), EngineScore.cp(1000));
+    }
+
+    static final String BERGER = "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#";
+
+    @Test
+    void criticalSequenceIsFoundForTheSideThatCollapses() {
+        GameAnalysis analysis = new GameAnalyzer(bergerEngine(), NO_BOOK).analyze(BERGER);
+        assertEquals(1, analysis.criticalSequences().size());
+        var s = analysis.criticalSequences().getFirst();
+        assertEquals(Color.BLACK, s.color());
+        assertEquals(2, s.first().ply());
+        assertEquals(6, s.error().ply());
+        assertEquals("Nf6", s.error().san());
+        assertEquals("g8f6", s.error().uci());
+        assertEquals(-1000, s.cpEnd());
+        assertTrue(s.startFen().contains(" b "), "trait aux Noirs au début");
+        // moteur factice sans meilleur coup
+        assertTrue(s.steps().stream().allMatch(st -> st.bestUci() == null && st.bestSan() == null));
+    }
+
+    @Test
+    void bestMovesComeFromTheSameEngineSearch() {
+        FakeEngine engine = new FakeEngine(EngineScore.cp(20), EngineScore.cp(-20), EngineScore.cp(30),
+                EngineScore.cp(-30), EngineScore.cp(20), EngineScore.cp(0), EngineScore.cp(1000)) {
+            @Override
+            public fr.mehdi.chessalizer.domain.model.EngineResult analyse(String fen) {
+                // g7g6 est légal dans toutes les positions où les Noirs ont le trait dans cette partie
+                return new fr.mehdi.chessalizer.domain.model.EngineResult(evaluate(fen),
+                        fen.contains(" b ") ? "g7g6" : "d2d3");
+            }
+        };
+        var s = new GameAnalyzer(engine, NO_BOOK).analyze(BERGER).criticalSequences().getFirst();
+        var blackSteps = s.steps().stream().filter(st -> st.ply().color() == Color.BLACK).toList();
+        assertTrue(blackSteps.stream().allMatch(st -> "g7g6".equals(st.bestUci()) && "g6".equals(st.bestSan())));
+        assertEquals(7, engine.fens.size(), "une recherche par position, pas de recherche supplémentaire");
+    }
+
+    @Test
+    void quietGameHasNoCriticalSequence() {
+        assertTrue(new GameAnalyzer(new FakeEngine(), NO_BOOK).analyze("1. e4 e5 2. Nf3 Nc6").criticalSequences().isEmpty());
+    }
+
     // ---------------------------------------------------------------- erreurs
 
     @ParameterizedTest

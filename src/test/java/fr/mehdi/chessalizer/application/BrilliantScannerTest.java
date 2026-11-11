@@ -1,5 +1,7 @@
 package fr.mehdi.chessalizer.application;
 
+import fr.mehdi.chessalizer.domain.service.OpeningClassifier;
+
 import fr.mehdi.chessalizer.domain.model.BrilliantMove;
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.EngineScore;
@@ -72,7 +74,7 @@ class BrilliantScannerTest {
         scanner = new BrilliantScanner(library, new PositionEvaluator(fen -> {
             engineCalls.incrementAndGet();
             return engine.evaluate(fen);
-        }));
+        }, new fr.mehdi.chessalizer.infrastructure.storage.InMemoryEvaluationCache()));
         return scanner;
     }
 

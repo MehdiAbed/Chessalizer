@@ -46,6 +46,9 @@ class StockfishEngineTest {
             // Blancs jouent Qh5xf7# (mat du berger)
             EngineScore score = engine.evaluate("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4");
             assertEquals(EngineScore.mate(1), score);
+            // la même recherche donne le coup qui mate
+            var result = engine.analyse("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4");
+            assertEquals("h5f7", result.bestMoveUci());
         }
     }
 

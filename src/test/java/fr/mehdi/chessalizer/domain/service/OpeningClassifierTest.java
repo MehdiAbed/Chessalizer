@@ -1,4 +1,4 @@
-package fr.mehdi.chessalizer.application;
+package fr.mehdi.chessalizer.domain.service;
 
 import fr.mehdi.chessalizer.domain.model.Opening;
 import fr.mehdi.chessalizer.domain.port.OpeningBook;

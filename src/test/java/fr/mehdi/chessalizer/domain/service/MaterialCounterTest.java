@@ -1,4 +1,4 @@
-package fr.mehdi.chessalizer.application;
+package fr.mehdi.chessalizer.domain.service;
 
 import com.github.bhlangonijr.chesslib.Board;
 import fr.mehdi.chessalizer.domain.model.Material;

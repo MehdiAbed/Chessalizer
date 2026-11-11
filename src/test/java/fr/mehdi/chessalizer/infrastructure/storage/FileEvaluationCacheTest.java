@@ -71,7 +71,7 @@ class FileEvaluationCacheTest {
 
     @Test
     void inMemoryCache() {
-        var cache = EvaluationCache.inMemory();
+        var cache = new InMemoryEvaluationCache();
         assertTrue(cache.get(KEY).isEmpty());
         cache.put(KEY, 5);
         assertEquals(OptionalInt.of(5), cache.get(KEY));

@@ -1,5 +1,9 @@
 package fr.mehdi.chessalizer.application;
 
+import fr.mehdi.chessalizer.domain.service.OpeningClassifier;
+
+import fr.mehdi.chessalizer.domain.service.DeviationFinder;
+
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.DeviationGroup;
 import fr.mehdi.chessalizer.domain.model.DeviationSummary;
@@ -64,7 +68,7 @@ class DeviationAnalyzerTest {
     }
 
     private DeviationAnalyzer analyzer() {
-        return new DeviationAnalyzer(library, new DeviationFinder(book), new PositionEvaluator(engine));
+        return new DeviationAnalyzer(library, new DeviationFinder(book), new PositionEvaluator(engine, new fr.mehdi.chessalizer.infrastructure.storage.InMemoryEvaluationCache()));
     }
 
     private void games(String... pgns) {

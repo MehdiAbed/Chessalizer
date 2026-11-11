@@ -71,6 +71,18 @@ class UciParserTest {
     }
 
     @Test
+    void bestMoveParsing() {
+        assertEquals(Optional.of("e2e4"), UciParser.parseBestMove("bestmove e2e4 ponder e7e5"));
+        assertEquals(Optional.of("e1g1"), UciParser.parseBestMove("bestmove e1g1"));
+        assertEquals(Optional.of("e7e8q"), UciParser.parseBestMove("bestmove e7e8q"));
+        assertEquals(Optional.of("e7e8q"), UciParser.parseBestMove("bestmove E7E8Q"));
+        assertTrue(UciParser.parseBestMove("bestmove (none)").isEmpty(), "mat ou pat");
+        assertTrue(UciParser.parseBestMove("bestmove").isEmpty());
+        assertTrue(UciParser.parseBestMove("info depth 1 pv e2e4").isEmpty());
+        assertTrue(UciParser.parseBestMove(null).isEmpty());
+    }
+
+    @Test
     void bestMoveDetection() {
         assertTrue(UciParser.isBestMove("bestmove e2e4 ponder e7e5"));
         assertTrue(UciParser.isBestMove("bestmove (none)"));
