@@ -12,4 +12,9 @@ public interface OpeningBook {
 
     /** Nom de l'ouverture si cette position exacte porte un nom dans la base. */
     Optional<Opening> name(String fen);
+
+    /** Longueur, en demi-coups, de la plus longue ligne de la base (sert à ne pas rejouer toute une partie). */
+    default int maxPlies() {
+        return Integer.MAX_VALUE;
+    }
 }

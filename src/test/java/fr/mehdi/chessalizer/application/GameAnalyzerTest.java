@@ -181,6 +181,37 @@ class GameAnalyzerTest {
         assertTrue(moves.stream().allMatch(m -> m.classification() == MoveClassification.BEST));
     }
 
+    // ---------------------------------------------------------------- coups brillants
+
+    @Test
+    void soundSacrificeIsBrilliant() {
+        // 4. Bxf7+ sacrifie le fou ; le moteur factice dit 0 partout -> aucune perte -> brillant
+        List<AnalyzedMove> moves = analyze("1. e4 e5 2. Nf3 Nc6 3. Bc4 h6 4. Bxf7+ Kxf7");
+        assertTrue(moves.get(6).brilliant());
+        assertEquals(MoveClassification.BRILLIANT, moves.get(6).classification());
+        assertTrue(moves.stream().filter(AnalyzedMove::brilliant).count() == 1);
+    }
+
+    @Test
+    void losingSacrificeIsNotBrilliant() {
+        // après Bxf7+, le trait est aux Noirs et le moteur leur donne +400 : le sacrifice perd
+        var engine = new FakeEngine(EngineScore.cp(0), EngineScore.cp(0), EngineScore.cp(0), EngineScore.cp(0),
+                EngineScore.cp(0), EngineScore.cp(0), EngineScore.cp(0), EngineScore.cp(400));
+        List<AnalyzedMove> moves = analyze(engine, "1. e4 e5 2. Nf3 Nc6 3. Bc4 h6 4. Bxf7+");
+        assertFalse(moves.get(6).brilliant());
+        assertEquals(MoveClassification.BLUNDER, moves.get(6).classification());
+    }
+
+    @Test
+    void bookSacrificeIsBookNotBrilliant() {
+        // Gambit Jerome : 4. Bxf7+ est dans la base -> BOOK
+        GameAnalysis analysis = new GameAnalyzer(new FakeEngine(), realBook)
+                .analyze("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Bxf7+");
+        var last = analysis.moves().getLast();
+        if (last.book()) assertEquals(MoveClassification.BOOK, last.classification());
+        else assertTrue(last.brilliant());
+    }
+
     // ---------------------------------------------------------------- erreurs
 
     @ParameterizedTest

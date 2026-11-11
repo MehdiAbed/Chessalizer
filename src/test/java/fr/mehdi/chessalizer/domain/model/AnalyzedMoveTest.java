@@ -45,13 +45,22 @@ class AnalyzedMoveTest {
     }
 
     @Test
+    void brilliantComesAfterBookButBeforeLoss() {
+        MoveEvaluation e = eval(1, 0, 0);
+        assertEquals(MoveClassification.BRILLIANT, AnalyzedMove.of(e, GamePhase.MIDDLEGAME, false, true).classification());
+        assertEquals(MoveClassification.BOOK, AnalyzedMove.of(e, GamePhase.OPENING, true, true).classification());
+        assertEquals(MoveClassification.BEST, AnalyzedMove.of(e, GamePhase.MIDDLEGAME, false, false).classification());
+        assertEquals(false, AnalyzedMove.of(e, GamePhase.OPENING, false).brilliant(), "3 arguments = pas brillant");
+    }
+
+    @Test
     void nullArgumentsAreRejected() {
         MoveEvaluation e = eval(1, 0, 0);
-        assertThrows(NullPointerException.class, () -> AnalyzedMove.of(null, GamePhase.OPENING, false));
+        assertThrows(NullPointerException.class, () -> AnalyzedMove.of(null, GamePhase.OPENING, false, false));
         assertThrows(NullPointerException.class, () -> AnalyzedMove.of(e, null, false));
-        assertThrows(NullPointerException.class, () -> new AnalyzedMove(null, Color.WHITE, GamePhase.OPENING, false));
-        assertThrows(NullPointerException.class, () -> new AnalyzedMove(e, null, GamePhase.OPENING, false));
-        assertThrows(NullPointerException.class, () -> new AnalyzedMove(e, Color.WHITE, null, false));
+        assertThrows(NullPointerException.class, () -> new AnalyzedMove(null, Color.WHITE, GamePhase.OPENING, false, false));
+        assertThrows(NullPointerException.class, () -> new AnalyzedMove(e, null, GamePhase.OPENING, false, false));
+        assertThrows(NullPointerException.class, () -> new AnalyzedMove(e, Color.WHITE, null, false, false));
     }
 
     @Test

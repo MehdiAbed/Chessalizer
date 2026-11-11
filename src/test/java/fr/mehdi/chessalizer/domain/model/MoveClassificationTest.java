@@ -38,7 +38,8 @@ class MoveClassificationTest {
 
     @Test
     void allConstantsExist() {
-        assertEquals(6, MoveClassification.values().length);
+        assertEquals(7, MoveClassification.values().length);
+        assertNotEquals(MoveClassification.BRILLIANT, MoveClassification.fromLoss(0));
         assertEquals(MoveClassification.BOOK, MoveClassification.valueOf("BOOK"));
         assertThrows(IllegalArgumentException.class, () -> MoveClassification.valueOf("THEORY"));
     }

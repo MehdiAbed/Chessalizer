@@ -38,6 +38,7 @@ public class LichessOpeningBook implements OpeningBook {
 
     private final Set<String> positions = new HashSet<>();
     private final Map<String, Opening> names = new HashMap<>();
+    private int maxPlies;
 
     public LichessOpeningBook() {
         this(DEFAULT_FILES);
@@ -56,6 +57,11 @@ public class LichessOpeningBook implements OpeningBook {
     @Override
     public Optional<Opening> name(String fen) {
         return Optional.ofNullable(names.get(key(fen)));
+    }
+
+    @Override
+    public int maxPlies() {
+        return maxPlies;
     }
 
     int size() {
@@ -110,6 +116,7 @@ public class LichessOpeningBook implements OpeningBook {
             }
             // En cas de doublon (transposition), le premier nom rencontré est conservé
             names.putIfAbsent(key(board.getFen()), opening);
+            maxPlies = Math.max(maxPlies, moves.size());
         } catch (RuntimeException e) {
             log.warn("{}:{} ignorée : {}", file, lineNumber, e.getMessage());
         }

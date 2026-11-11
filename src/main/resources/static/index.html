@@ -8,7 +8,7 @@
     :root {
       --bg: #f6f5f2; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --border: #e2e0db;
       --accent: #2f6f4f; --accent-text: #ffffff;
-      --book: #8a6d4b; --best: #2f8f5b; --good: #6aa84f; --inaccuracy: #d4a017; --mistake: #e07b24; --blunder: #d0392b;
+      --book: #8a6d4b; --brilliant: #1f9bb4; --best: #2f8f5b; --good: #6aa84f; --inaccuracy: #d4a017; --mistake: #e07b24; --blunder: #d0392b;
       --white-area: #ffffff; --black-area: #3a3a3c; --grid: #d8d6d0;
     }
     @media (prefers-color-scheme: dark) {
@@ -56,7 +56,7 @@
       display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
       color: #fff; white-space: nowrap;
     }
-    .BOOK { background: var(--book); } .BEST { background: var(--best); } .GOOD { background: var(--good); }
+    .BOOK { background: var(--book); } .BRILLIANT { background: var(--brilliant); } .BEST { background: var(--best); } .GOOD { background: var(--good); }
     .INACCURACY { background: var(--inaccuracy); } .MISTAKE { background: var(--mistake); }
     .BLUNDER { background: var(--blunder); }
     svg { width: 100%; height: auto; display: block; }
@@ -71,12 +71,175 @@
     .opening .eco { font-family: ui-monospace, Consolas, monospace; color: var(--muted); }
     .opening .name { font-size: 17px; font-weight: 600; }
     .opening .book-count { color: var(--muted); font-size: 14px; }
+
+    h2 { font-size: 17px; margin: 28px 0 10px; }
+    input[type=text], select {
+      font: inherit; padding: 7px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    }
+    input[type=text] { min-width: 0; flex: 1 1 180px; max-width: 260px; }
+    .lib-error {
+      border: 1px solid var(--blunder); color: var(--blunder); border-radius: 8px;
+      padding: 10px 12px; margin-top: 12px; display: none;
+    }
+    #lib-results { display: none; }
+    tr.clickable { cursor: pointer; }
+    tr.clickable:hover td { background: var(--bg); }
+    tr.selected td { background: var(--bg); font-weight: 600; }
+    .wdl { display: flex; height: 10px; width: 140px; border-radius: 3px; overflow: hidden; background: var(--border); }
+    .wdl span { display: block; height: 100%; }
+    .wdl .w { background: var(--best); } .wdl .d { background: var(--muted); } .wdl .l { background: var(--blunder); }
+    .score-bad { color: var(--blunder); font-weight: 600; }
+    .score-good { color: var(--best); font-weight: 600; }
+    .low { color: var(--muted); font-size: 12px; }
+    .variants td { color: var(--muted); font-size: 13px; padding-left: 28px; }
+    .WIN { background: var(--best); } .DRAW { background: var(--muted); } .LOSS { background: var(--blunder); }
+    td a { color: inherit; }
+    .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+    .pager { justify-content: center; gap: 6px; }
+    .pager button { min-width: 36px; padding: 5px 10px; }
+    .pager button.current { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+    .pager button:disabled { cursor: default; }
+    .pager .status { padding: 0 4px; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+    .line { font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: normal; min-width: 220px; }
+    .theory { font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: normal; }
+    td.san-cell { font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
+    .board-wrap { grid-template-columns: minmax(0, 320px) 1fr; gap: 16px; margin: 4px 0 14px; align-items: start; }
+    @media (max-width: 640px) { .board-wrap { grid-template-columns: 1fr; } }
+    svg.board { width: 100%; max-width: 320px; border-radius: 4px; }
+    svg.board .pw { fill: #fff; stroke: #222; stroke-width: 1.2px; paint-order: stroke; }
+    svg.board .pb { fill: #222; stroke: #222; stroke-width: .5px; }
+    svg.board .coord { fill: rgba(0,0,0,.55); font-family: system-ui, sans-serif; }
+    .board-line { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+    .played { font-family: ui-monospace, Consolas, monospace; font-weight: 600; color: var(--blunder); }
+    .played.brilliant-move { color: var(--brilliant); }
+    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .button-link { display: inline-block; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-decoration: none; font-size: 14px; }
+    .button-link:hover { border-color: var(--muted); }
   </style>
 </head>
 <body>
 <main>
   <h1>Chessalizer</h1>
-  <p class="sub">Colle une partie au format PGN : Stockfish évalue chaque coup.</p>
+  <p class="sub">Importe tes parties Chess.com pour voir tes ouvertures faibles, ou colle une partie PGN pour l'analyser avec Stockfish.</p>
+
+  <h2>Mes parties Chess.com</h2>
+  <section class="panel">
+    <div class="row" style="margin-top:0">
+      <input type="text" id="username" placeholder="Pseudo Chess.com" autocomplete="off" spellcheck="false">
+      <button class="primary" id="import">Importer</button>
+      <select id="time-class" aria-label="Cadence">
+        <option value="">Toutes cadences</option>
+        <option value="BULLET">Bullet</option>
+        <option value="BLITZ">Blitz</option>
+        <option value="RAPID">Rapide</option>
+        <option value="DAILY">Daily</option>
+      </select>
+      <span class="spacer"></span>
+      <span class="status" id="lib-status"></span>
+    </div>
+    <p class="hint">Le premier import récupère tout l'historique (quelques secondes par année de jeu). Les suivants ne téléchargent que les mois récents.</p>
+    <div class="lib-error" id="lib-error"></div>
+  </section>
+
+  <div id="lib-results">
+    <div class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-view="openings-view" aria-selected="true">Bilan par ouverture</button>
+      <button role="tab" class="tab" data-view="exits-view" aria-selected="false">Sorties de théorie</button>
+      <button role="tab" class="tab" data-view="brilliants-view" aria-selected="false">Coups brillants</button>
+    </div>
+
+    <div id="brilliants-view" style="display:none">
+      <section class="panel">
+        <h3 style="margin:0 0 4px;font-size:15px">Tes coups brillants</h3>
+        <p class="hint" style="margin:0 0 8px">Un coup est <strong>brillant</strong> si c'est un sacrifice (l'adversaire peut gagner au moins une pièce mineure contre un pion) qui reste le meilleur coup ou presque selon Stockfish, dans une position qui n'était pas déjà gagnée et qui ne devient pas mauvaise.</p>
+        <div class="row" style="margin-top:0">
+          <button class="primary" id="brilliant-scan">Chercher mes coups brillants</button>
+          <span class="status" id="brilliant-status"></span>
+        </div>
+        <div class="wdl" id="brilliant-progress" style="width:100%;height:8px;margin-top:10px;display:none"><span class="w" style="width:0%"></span></div>
+        <div class="lib-error" id="brilliant-error"></div>
+      </section>
+      <section class="panel summary" id="brilliant-summary" style="display:none"></section>
+      <section class="panel table-wrap" id="brilliant-list" style="display:none">
+        <div class="board-wrap" id="brilliant-board-wrap" style="display:none">
+          <div id="brilliant-board"></div>
+          <div id="brilliant-board-info"></div>
+        </div>
+        <table>
+          <thead>
+          <tr><th>Date</th><th>Couleur</th><th>Coup</th><th>Sacrifice</th><th>Évaluation</th><th>Ouverture</th><th>Adversaire</th><th>Résultat</th><th></th></tr>
+          </thead>
+          <tbody id="brilliants"></tbody>
+        </table>
+        <div class="row pager" id="brilliants-pager"></div>
+      </section>
+    </div>
+
+    <div id="exits-view" style="display:none">
+      <section class="panel table-wrap">
+        <h3 style="margin:0 0 4px;font-size:15px">Les ouvertures où tu sors toi-même de la théorie</h3>
+        <p class="hint" style="margin:0 0 8px">Ne comptent que les parties où <strong>ton</strong> coup quitte la théorie (pas celles où c'est l'adversaire). Plus tu en sors souvent, plus l'ouverture vaut la peine d'être apprise. Clique sur une ligne pour voir tes coups de sortie, jugés par Stockfish.</p>
+        <table>
+          <thead>
+          <tr><th>Ouverture</th><th>Couleur</th><th class="num">Sorties</th><th class="num">sur</th><th class="num">Coup moyen</th><th class="num">Coups différents</th><th class="num">Score ensuite</th></tr>
+          </thead>
+          <tbody id="exits"></tbody>
+        </table>
+        <div class="row pager" id="exits-pager"></div>
+      </section>
+      <section class="panel table-wrap" id="exit-detail" style="display:none">
+        <h3 style="margin:0 0 4px;font-size:15px" id="exit-title"></h3>
+        <p class="hint" style="margin:0 0 8px" id="exit-hint"></p>
+        <div class="lib-error" id="exit-error"></div>
+        <div class="board-wrap" id="exit-board-wrap" style="display:none">
+          <div id="exit-board"></div>
+          <div id="exit-board-info"></div>
+        </div>
+        <table>
+          <thead>
+          <tr><th>Position (coups théoriques)</th><th>Ton coup</th><th class="num">Fois</th><th>Jugement</th><th>Il fallait jouer (théorie)</th><th class="num">Score</th><th></th></tr>
+          </thead>
+          <tbody id="exit-moves"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <div id="openings-view">
+    <section class="panel table-wrap">
+      <div class="row" style="margin:0 0 4px">
+        <h3 style="margin:0;font-size:15px">Tes ouvertures</h3>
+        <span class="spacer"></span>
+        <select id="sort" aria-label="Tri">
+          <option value="games">Les plus jouées</option>
+          <option value="worst">Les pires scores</option>
+        </select>
+      </div>
+      <p class="hint" style="margin:0 0 8px">Score = (gains + ½ nulles) / parties. En dessous de 5 parties, le bilan n'est pas significatif. Clique sur une ligne pour voir les parties.</p>
+      <table>
+        <thead>
+        <tr><th>Ouverture</th><th>Couleur</th><th class="num">Parties</th><th>G / N / P</th><th></th><th class="num">Score</th></tr>
+        </thead>
+        <tbody id="openings"></tbody>
+      </table>
+      <div class="row pager" id="pager"></div>
+    </section>
+    <section class="panel table-wrap" id="games-panel" style="display:none">
+      <h3 style="margin:0 0 8px;font-size:15px" id="games-title"></h3>
+      <table>
+        <thead>
+        <tr><th>Date</th><th>Adversaire</th><th>Résultat</th><th>Cadence</th><th>Variante</th><th class="num">Théorie</th><th></th></tr>
+        </thead>
+        <tbody id="games"></tbody>
+      </table>
+    </section>
+    </div>
+  </div>
+
+  <h2 id="analysis-title">Analyser une partie</h2>
 
   <section class="panel">
     <textarea id="pgn" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 ..."></textarea>
@@ -120,7 +283,7 @@
       '14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0',
     illegal: '1. e4 e5 2. Ke3 Ke6 3. Ke5'
   };
-  const LABELS = { BOOK: 'Théorique', BEST: 'Meilleur', GOOD: 'Bon', INACCURACY: 'Imprécision', MISTAKE: 'Erreur', BLUNDER: 'Gaffe' };
+  const LABELS = { BOOK: 'Théorique', BRILLIANT: 'Brillant !!', BEST: 'Meilleur', GOOD: 'Bon', INACCURACY: 'Imprécision', MISTAKE: 'Erreur', BLUNDER: 'Gaffe' };
   const PHASES = { OPENING: 'Ouverture', MIDDLEGAME: 'Milieu', ENDGAME: 'Finale' };
   const $ = id => document.getElementById(id);
 
@@ -199,6 +362,591 @@
     renderChart(moves);
   }
 
+  // ------------------------------------------------------------------ Chess.com
+  const COLORS = { WHITE: 'Blancs', BLACK: 'Noirs' };
+  const OUTCOMES = { WIN: 'Gain', DRAW: 'Nulle', LOSS: 'Défaite' };
+  const TIME_CLASSES = { BULLET: 'Bullet', BLITZ: 'Blitz', RAPID: 'Rapide', DAILY: 'Daily', UNKNOWN: '?' };
+  let currentPlayer = null;
+
+  try { $('username').value = localStorage.getItem('chessalizer.username') || ''; } catch (e) { /* stockage indisponible */ }
+  $('import').addEventListener('click', importGames);
+  $('username').addEventListener('keydown', e => { if (e.key === 'Enter') importGames(); });
+  $('time-class').addEventListener('change', () => {
+    if (!currentPlayer) return;
+    loadOpenings();
+    invalidateExits();
+    if (brilliantsVisible()) { brilliantsPage = 1; loadBrilliants(); }
+  });
+
+  function libError(msg) {
+    $('lib-error').textContent = msg;
+    $('lib-error').style.display = msg ? 'block' : 'none';
+  }
+
+  async function api(url, options) {
+    let res;
+    try { res = await fetch(url, options); } catch (e) { throw new Error('Serveur injoignable : l\'application est-elle lancée ?'); }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.detail || `Erreur ${res.status}`);
+    return data;
+  }
+
+  async function importGames() {
+    const name = $('username').value.trim();
+    libError('');
+    if (!name) return libError('Indique ton pseudo Chess.com.');
+    try { localStorage.setItem('chessalizer.username', name); } catch (e) { /* ignoré */ }
+    $('import').disabled = true;
+    $('lib-status').textContent = 'Import en cours…';
+    const started = performance.now();
+    try {
+      const r = await api(`/api/players/${encodeURIComponent(name)}/import`, { method: 'POST' });
+      currentPlayer = name;
+      $('lib-status').textContent = `${r.games} parties (${r.downloadedMonths} mois téléchargés`
+        + `${r.skipped ? `, ${r.skipped} ignorées` : ''}) en ${((performance.now() - started) / 1000).toFixed(1)} s`;
+      await loadOpenings();
+      invalidateExits();
+    } catch (e) {
+      $('lib-status').textContent = '';
+      libError(e.message);
+    } finally {
+      $('import').disabled = false;
+    }
+  }
+
+  function timeClassParam() {
+    const tc = $('time-class').value;
+    return tc ? `timeClass=${tc}` : '';
+  }
+
+  function pct(score) { return Math.round(score * 100) + ' %'; }
+  function scoreClass(s) { return !s.reliable ? '' : s.score < 0.45 ? 'score-bad' : s.score >= 0.55 ? 'score-good' : ''; }
+  function wdlBar(s) {
+    const g = s.games || 1;
+    return `<div class="wdl" title="${s.wins} gains, ${s.draws} nulles, ${s.losses} défaites">
+      <span class="w" style="width:${100 * s.wins / g}%"></span><span class="d" style="width:${100 * s.draws / g}%"></span>
+      <span class="l" style="width:${100 * s.losses / g}%"></span></div>`;
+  }
+
+  const PAGE_SIZE = 15;
+  let openings = [];   // ordre renvoyé par le serveur : de la pire à la meilleure
+  let page = 1;
+
+  $('sort').addEventListener('change', () => { page = 1; renderOpenings(); });
+
+  // Pseudo déjà mémorisé : affiche directement les parties déjà importées (sans appel à Chess.com)
+  (async () => {
+    const remembered = $('username').value.trim();
+    if (!remembered) return;
+    try {
+      const data = await api(`/api/players/${encodeURIComponent(remembered)}/openings`);
+      if (!data.openings.length) return;
+      currentPlayer = remembered;
+      openings = data.openings.map((s, i) => ({ ...s, worstRank: i }));
+      $('lib-results').style.display = 'block';
+      $('lib-status').textContent = `${data.games} parties déjà importées`;
+      renderOpenings();
+    } catch (e) { /* pas encore importé : on attend le clic sur Importer */ }
+  })();
+
+  async function loadOpenings() {
+    libError('');
+    $('games-panel').style.display = 'none';
+    try {
+      const params = timeClassParam();
+      const data = await api(`/api/players/${encodeURIComponent(currentPlayer)}/openings${params ? '?' + params : ''}`);
+      $('lib-results').style.display = 'block';
+      openings = data.openings.map((s, i) => ({ ...s, worstRank: i }));
+      page = 1;
+      renderOpenings();
+    } catch (e) {
+      libError(e.message);
+    }
+  }
+
+  /** Les plus jouées : nombre de parties décroissant, puis pire score d'abord. Les pires : ordre du serveur. */
+  function sortedOpenings() {
+    const list = [...openings];
+    if ($('sort').value === 'games') {
+      list.sort((a, b) => b.games - a.games || a.score - b.score || a.worstRank - b.worstRank);
+    } else {
+      list.sort((a, b) => a.worstRank - b.worstRank);
+    }
+    return list;
+  }
+
+  function renderOpenings() {
+    $('games-panel').style.display = 'none';
+    if (!openings.length) {
+      $('openings').innerHTML = '<tr><td colspan="6" class="status">Aucune partie pour ce filtre.</td></tr>';
+      $('pager').innerHTML = '';
+      return;
+    }
+    const list = sortedOpenings();
+    const pages = Math.ceil(list.length / PAGE_SIZE);
+    page = Math.min(Math.max(1, page), pages);
+    const start = (page - 1) * PAGE_SIZE;
+    const visible = list.slice(start, start + PAGE_SIZE);
+
+    $('openings').innerHTML = visible.map((s, i) => `
+      <tr class="clickable" data-index="${i}">
+        <td>${esc(s.family)}${s.reliable ? '' : ' <span class="low">peu de parties</span>'}</td>
+        <td>${COLORS[s.color]}</td>
+        <td class="num">${s.games}</td>
+        <td>${s.wins} / ${s.draws} / ${s.losses}</td>
+        <td>${wdlBar(s)}</td>
+        <td class="num ${scoreClass(s)}">${pct(s.score)}</td>
+      </tr>`).join('');
+    $('openings').querySelectorAll('tr.clickable').forEach(tr =>
+      tr.addEventListener('click', () => showGames(visible[tr.dataset.index], tr)));
+    renderPager($('pager'), pages, list.length, start, visible.length, page, p => { page = p; renderOpenings(); });
+  }
+
+  /** Pages affichées : la première, la dernière, et deux autour de la page courante. */
+  function pageNumbers(pages, current) {
+    const shown = [...new Set([1, current - 2, current - 1, current, current + 1, current + 2, pages])]
+      .filter(p => p >= 1 && p <= pages).sort((a, b) => a - b);
+    const out = [];
+    shown.forEach((p, i) => {
+      if (i > 0 && p - shown[i - 1] > 1) out.push('…');
+      out.push(p);
+    });
+    return out;
+  }
+
+  /** Barre de pagination générique : appelle onPage(numéro) au clic. */
+  function renderPager(el, pages, total, start, count, current, onPage) {
+    if (pages <= 1) {
+      el.innerHTML = `<span class="status">${total} ouverture${total > 1 ? 's' : ''}</span>`;
+      return;
+    }
+    const buttons = pageNumbers(pages, current).map(p => p === '…'
+      ? '<span class="status">…</span>'
+      : `<button data-page="${p}" class="${p === current ? 'current' : ''}" ${p === current ? 'aria-current="page"' : ''}>${p}</button>`).join('');
+    el.innerHTML = `
+      <button data-page="${current - 1}" ${current === 1 ? 'disabled' : ''} aria-label="Page précédente">‹</button>
+      ${buttons}
+      <button data-page="${current + 1}" ${current === pages ? 'disabled' : ''} aria-label="Page suivante">›</button>
+      <span class="status">${start + 1}–${start + count} sur ${total}</span>`;
+    el.querySelectorAll('button[data-page]').forEach(b =>
+      b.addEventListener('click', () => onPage(Number(b.dataset.page))));
+  }
+
+  // ------------------------------------------------------------------ Sorties de théorie
+  let exits = null;     // null = pas encore chargé pour le joueur / la cadence courants
+  let exitsPage = 1;
+
+  document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => {
+      t.classList.toggle('active', t === tab);
+      t.setAttribute('aria-selected', t === tab);
+    });
+    ['openings-view', 'exits-view', 'brilliants-view'].forEach(id =>
+      $(id).style.display = tab.dataset.view === id ? 'block' : 'none');
+    if (tab.dataset.view === 'exits-view' && exits === null) loadExits();
+    if (tab.dataset.view === 'brilliants-view') loadBrilliants();
+  }));
+
+  function exitsVisible() { return $('exits-view').style.display !== 'none'; }
+
+  /** À appeler quand le joueur, la cadence ou les parties changent. */
+  function invalidateExits() {
+    exits = null;
+    $('exit-detail').style.display = 'none';
+    if (exitsVisible() && currentPlayer) loadExits();
+  }
+
+  async function loadExits() {
+    libError('');
+    $('exit-detail').style.display = 'none';
+    $('exits').innerHTML = '<tr><td colspan="7" class="status">Recherche de tes sorties de théorie…</td></tr>';
+    $('exits-pager').innerHTML = '';
+    try {
+      const params = timeClassParam();
+      exits = await api(`/api/players/${encodeURIComponent(currentPlayer)}/deviations${params ? '?' + params : ''}`);
+      exitsPage = 1;
+      renderExits();
+    } catch (e) {
+      exits = null;
+      libError(e.message);
+    }
+  }
+
+  function renderExits() {
+    if (!exits.length) {
+      $('exits').innerHTML = '<tr><td colspan="7" class="status">Aucune sortie de théorie pour ce filtre.</td></tr>';
+      $('exits-pager').innerHTML = '';
+      return;
+    }
+    const pages = Math.ceil(exits.length / PAGE_SIZE);
+    exitsPage = Math.min(Math.max(1, exitsPage), pages);
+    const start = (exitsPage - 1) * PAGE_SIZE;
+    const visible = exits.slice(start, start + PAGE_SIZE);
+    $('exits').innerHTML = visible.map((s, i) => `
+      <tr class="clickable" data-index="${i}">
+        <td>${esc(s.family)}</td>
+        <td>${COLORS[s.color]}</td>
+        <td class="num"><strong>${s.deviations}</strong></td>
+        <td class="num">${s.games} (${pct(s.deviationRate)})</td>
+        <td class="num">${s.averageExitMove.toFixed(1)}</td>
+        <td class="num">${s.distinctMoves}</td>
+        <td class="num ${scoreClass({ reliable: s.deviations >= 5, score: s.score })}">${pct(s.score)}</td>
+      </tr>`).join('');
+    $('exits').querySelectorAll('tr.clickable').forEach(tr =>
+      tr.addEventListener('click', () => showExitDetail(visible[tr.dataset.index], tr)));
+    renderPager($('exits-pager'), pages, exits.length, start, visible.length, exitsPage,
+      p => { exitsPage = p; renderExits(); });
+  }
+
+  // ------------------------------------------------------------------ Coups brillants
+  let brilliantMoves = [];
+  let brilliantsPage = 1;
+  let brilliantTimer = null;
+
+  $('brilliant-scan').addEventListener('click', async () => {
+    $('brilliant-error').style.display = 'none';
+    try {
+      await api(`/api/players/${encodeURIComponent(currentPlayer)}/brilliants/scan`, { method: 'POST' });
+      loadBrilliants();
+    } catch (e) {
+      $('brilliant-error').textContent = e.message;
+      $('brilliant-error').style.display = 'block';
+    }
+  });
+
+  function brilliantsVisible() { return $('brilliants-view').style.display !== 'none'; }
+
+  async function loadBrilliants() {
+    clearTimeout(brilliantTimer);
+    if (!currentPlayer) return;
+    try {
+      const params = timeClassParam();
+      const data = await api(`/api/players/${encodeURIComponent(currentPlayer)}/brilliants${params ? '?' + params : ''}`);
+      renderBrilliantStatus(data.status);
+      const changed = data.moves.length !== brilliantMoves.length;
+      brilliantMoves = data.moves;
+      if (changed || data.status.state !== 'RUNNING') renderBrilliants();
+      if (data.status.state === 'RUNNING' && brilliantsVisible()) brilliantTimer = setTimeout(loadBrilliants, 2000);
+    } catch (e) {
+      $('brilliant-error').textContent = e.message;
+      $('brilliant-error').style.display = 'block';
+    }
+  }
+
+  function renderBrilliantStatus(s) {
+    const button = $('brilliant-scan');
+    const bar = $('brilliant-progress');
+    bar.style.display = 'none';
+    $('brilliant-error').style.display = s.error ? 'block' : 'none';
+    if (s.error) $('brilliant-error').textContent = 'La recherche a échoué : ' + s.error;
+    switch (s.state) {
+      case 'NOT_STARTED':
+        button.disabled = false;
+        button.textContent = 'Chercher mes coups brillants';
+        $('brilliant-status').textContent = 'Stockfish va juger chacun de tes sacrifices, en arrière-plan : compte environ une heure pour quelques milliers de parties. Les évaluations sont gardées sur disque, donc les recherches suivantes sont rapides.';
+        break;
+      case 'RUNNING':
+        button.disabled = true;
+        button.textContent = 'Recherche en cours…';
+        if (!s.candidates) {
+          $('brilliant-status').textContent = 'Repérage de tes sacrifices…';
+        } else {
+          const ratio = s.evaluated / s.candidates;
+          $('brilliant-status').textContent = `${s.evaluated} / ${s.candidates} sacrifices jugés — ${s.found} coup${s.found > 1 ? 's' : ''} brillant${s.found > 1 ? 's' : ''} pour l'instant`;
+          bar.style.display = 'flex';
+          bar.firstElementChild.style.width = (100 * ratio).toFixed(1) + '%';
+        }
+        break;
+      default:
+        button.disabled = !(s.stale || s.state === 'FAILED');
+        button.textContent = s.stale ? 'Relancer (nouvelles parties)' : s.state === 'FAILED' ? 'Réessayer' : 'Recherche terminée';
+        $('brilliant-status').textContent = s.state === 'DONE'
+          ? `${s.found} coup${s.found > 1 ? 's' : ''} brillant${s.found > 1 ? 's' : ''} parmi ${s.candidates} sacrifices jugés.`
+          : '';
+    }
+  }
+
+  /** Le matériel sacrifié est net : 200 = une pièce mineure (300) contre un pion (100). */
+  function sacrificeLabel(cp) {
+    if (cp >= 800) return 'la dame';
+    if (cp >= 500) return 'une tour';
+    if (cp >= 300) return 'une pièce';
+    return 'une pièce contre un pion';
+  }
+
+  function renderBrilliants() {
+    const show = brilliantMoves.length > 0;
+    $('brilliant-summary').style.display = show ? 'grid' : 'none';
+    $('brilliant-list').style.display = show ? 'block' : 'none';
+    if (!show) return;
+
+    const byFamily = {};
+    brilliantMoves.forEach(b => { byFamily[b.family] = (byFamily[b.family] || 0) + 1; });
+    const topFamilies = Object.entries(byFamily).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const wins = brilliantMoves.filter(b => b.outcome === 'WIN').length;
+    $('brilliant-summary').innerHTML = `
+      <div><h3>${brilliantMoves.length} coup${brilliantMoves.length > 1 ? 's' : ''} brillant${brilliantMoves.length > 1 ? 's' : ''}</h3>
+        <div class="counts">
+          <span class="badge BRILLIANT">${brilliantMoves.filter(b => b.color === 'WHITE').length} avec les Blancs</span>
+          <span class="badge BRILLIANT">${brilliantMoves.filter(b => b.color === 'BLACK').length} avec les Noirs</span>
+        </div>
+        <div class="avg">Parties gagnées ensuite : ${pct(wins / brilliantMoves.length)}</div></div>
+      <div><h3>Ouvertures où tu en joues le plus</h3>
+        <div class="avg" style="margin-top:0">${topFamilies.map(([f, n]) => `${esc(f)} : ${n}`).join('<br>')}</div></div>`;
+
+    const pages = Math.ceil(brilliantMoves.length / PAGE_SIZE);
+    brilliantsPage = Math.min(Math.max(1, brilliantsPage), pages);
+    const start = (brilliantsPage - 1) * PAGE_SIZE;
+    const visible = brilliantMoves.slice(start, start + PAGE_SIZE);
+    $('brilliants').innerHTML = visible.map((b, i) => `
+      <tr class="clickable" data-index="${i}" title="Voir la position sur l'échiquier">
+        <td>${b.date || '?'}</td>
+        <td>${COLORS[b.color]}</td>
+        <td class="san-cell">${esc(b.moveNumber)} ${esc(b.san)} !!</td>
+        <td>${sacrificeLabel(b.sacrificed)} <span class="status">(−${b.sacrificed / 100})</span></td>
+        <td>${fmt(b.cpBefore)} → ${fmt(b.cpAfter)}</td>
+        <td>${esc(b.family)}</td>
+        <td>${esc(b.opponent)}</td>
+        <td><span class="badge ${b.outcome}">${OUTCOMES[b.outcome]}</span></td>
+        <td><button data-brilliant="${i}">Analyser</button>${b.link ? ` <a href="${esc(b.link)}" target="_blank" rel="noopener">Chess.com</a>` : ''}</td>
+      </tr>`).join('');
+    $('brilliants').querySelectorAll('button[data-brilliant]').forEach(btn => btn.addEventListener('click', () => {
+      $('pgn').value = visible[btn.dataset.brilliant].pgn;
+      $('analysis-title').scrollIntoView({ behavior: 'smooth' });
+      analyze();
+    }));
+
+    // Échiquier : garde le coup sélectionné même quand la liste se met à jour pendant la recherche
+    const rows = [...$('brilliants').querySelectorAll('tr.clickable')];
+    const select = (i) => {
+      rows.forEach(r => r.classList.toggle('selected', Number(r.dataset.index) === i));
+      selectedBrilliant = brilliantKey(visible[i]);
+      showBrilliantBoard(visible[i]);
+    };
+    rows.forEach(r => r.addEventListener('click', e => {
+      if (e.target.closest('a, button')) return;   // les boutons gardent leur rôle
+      select(Number(r.dataset.index));
+    }));
+    const kept = visible.findIndex(b => brilliantKey(b) === selectedBrilliant);
+    select(kept >= 0 ? kept : 0);
+
+    renderPager($('brilliants-pager'), pages, brilliantMoves.length, start, visible.length, brilliantsPage,
+      p => { brilliantsPage = p; renderBrilliants(); });
+  }
+
+  let selectedBrilliant = null;
+  function brilliantKey(b) { return `${b.link}|${b.moveNumber}|${b.san}`; }
+
+  function showBrilliantBoard(b) {
+    const arrows = [{ uci: b.uci, kind: 'brilliant' }];
+    if (b.captureUci) arrows.push({ uci: b.captureUci, kind: 'capture' });
+    $('brilliant-board').innerHTML = boardSvg(b.fen, b.color === 'BLACK', arrows);
+    $('brilliant-board-info').innerHTML = `
+      <div class="status">${esc(b.family)} · ${b.date || '?'} · contre ${esc(b.opponent)}
+        <span class="badge ${b.outcome}">${OUTCOMES[b.outcome]}</span></div>
+      <p style="margin:10px 0 4px">Tu as joué <span class="played brilliant-move">${esc(b.moveNumber)} ${esc(b.san)} !!</span>
+        en sacrifiant ${sacrificeLabel(b.sacrificed)} (−${b.sacrificed / 100}).</p>
+      <p style="margin:0 0 10px">Position ${fmt(b.cpBefore)} → ${fmt(b.cpAfter)} : Stockfish confirme que le sacrifice tient.</p>
+      <p style="margin:0 0 4px"><span class="legend-dot" style="background:rgba(31,155,180,.95)"></span>flèche bleue : ton coup</p>
+      ${b.captureUci ? `<p style="margin:0 0 10px"><span class="legend-dot" style="background:rgba(90,90,95,.8)"></span>pointillés gris : la prise offerte à l'adversaire</p>` : ''}
+      <div class="row" style="margin:0">
+        ${b.link ? `<a class="button-link" href="${esc(b.link)}" target="_blank" rel="noopener">Voir la partie sur Chess.com</a>` : ''}
+        <button id="brilliant-analyze">Analyser la partie ici</button>
+      </div>`;
+    $('brilliant-analyze').addEventListener('click', () => {
+      $('pgn').value = b.pgn;
+      $('analysis-title').scrollIntoView({ behavior: 'smooth' });
+      analyze();
+    });
+    $('brilliant-board-wrap').style.display = 'grid';
+  }
+
+  function lossBadge(m) {
+    if (m.classification == null) return '<span class="status">non évalué</span>';
+    return `<span class="badge ${m.classification}">${LABELS[m.classification]}</span>
+      <span class="status">${m.cpLoss > 0 ? '−' + m.cpLoss + ' cp' : '0 cp'}, ${fmt(m.cpAfter)}</span>`;
+  }
+
+  async function showExitDetail(summary, row) {
+    document.querySelectorAll('#exits tr').forEach(r => r.classList.remove('selected'));
+    row.classList.add('selected');
+    $('exit-detail').style.display = 'block';
+    $('exit-error').style.display = 'none';
+    $('exit-title').textContent = `${summary.family} avec les ${COLORS[summary.color]} — tes ${summary.deviations} sorties de théorie`;
+    $('exit-hint').textContent = 'Stockfish juge tes coups de sortie les plus fréquents…';
+    $('exit-moves').innerHTML = '';
+    $('exit-detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    try {
+      const params = new URLSearchParams({ family: summary.family, color: summary.color });
+      if ($('time-class').value) params.set('timeClass', $('time-class').value);
+      const started = performance.now();
+      const d = await api(`/api/players/${encodeURIComponent(currentPlayer)}/deviations/detail?${params}`);
+      $('exit-hint').textContent = `Du coup le plus fréquent au plus rare. « Il fallait jouer » = les coups qui restaient dans la théorie : c'est ce qu'il faut apprendre. `
+        + `${d.evaluated} coups jugés par Stockfish en ${((performance.now() - started) / 1000).toFixed(1)} s`
+        + (d.moves.length > d.evaluated ? ` (les ${d.moves.length - d.evaluated} plus rares ne sont pas évalués).` : '.');
+      if (d.engineError) {
+        $('exit-error').textContent = d.engineError;
+        $('exit-error').style.display = 'block';
+      }
+      $('exit-moves').innerHTML = d.moves.map((m, i) => `
+        <tr class="clickable" data-index="${i}" title="Voir la position sur l'échiquier">
+          <td class="line">${esc(m.line) || '<span class="status">position de départ</span>'}
+            ${m.opening ? `<div class="status">${esc(m.eco || '')} ${esc(m.opening)}</div>` : ''}</td>
+          <td class="san-cell">${esc(m.moveNumber)} ${esc(m.san)}</td>
+          <td class="num">${m.count}</td>
+          <td>${lossBadge(m)}</td>
+          <td class="theory">${m.theoryMoves.length ? m.theoryMoves.map(esc).join(', ') : '<span class="status">—</span>'}</td>
+          <td class="num ${scoreClass({ reliable: m.count >= 5, score: m.score })}">${pct(m.score)}</td>
+          <td>${m.links.map((l, j) => `<a href="${esc(l)}" target="_blank" rel="noopener">partie ${j + 1}</a>`).join(' ')}</td>
+        </tr>`).join('');
+      const rows = [...$('exit-moves').querySelectorAll('tr.clickable')];
+      const select = (i) => {
+        rows.forEach(r => r.classList.toggle('selected', Number(r.dataset.index) === i));
+        showExitBoard(d.moves[i]);
+      };
+      rows.forEach(r => r.addEventListener('click', e => {
+        if (e.target.closest('a')) return;   // un clic sur un lien ouvre Chess.com, sans changer l'échiquier
+        select(Number(r.dataset.index));
+      }));
+      if (d.moves.length) select(0);
+      else $('exit-board-wrap').style.display = 'none';
+    } catch (e) {
+      $('exit-hint').textContent = '';
+      $('exit-error').textContent = e.message;
+      $('exit-error').style.display = 'block';
+    }
+  }
+
+  // ------------------------------------------------------------------ Échiquier
+  const GLYPHS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+  const SQ = 40;
+  /** Styles des flèches : coup joué (rouge), théorie (vert), coup brillant (bleu), prise possible (gris, pointillés). */
+  const ARROWS = {
+    played:    { color: 'rgba(208,57,43,.9)',  width: 7, tint: 'rgba(208,57,43,.28)', z: 3 },
+    theory:    { color: 'rgba(47,143,91,.75)', width: 5, z: 1 },
+    brilliant: { color: 'rgba(31,155,180,.95)', width: 7, tint: 'rgba(31,155,180,.3)', z: 3 },
+    capture:   { color: 'rgba(90,90,95,.8)',   width: 5, dash: '7 6', z: 2 }
+  };
+
+  /** "e4" -> {col, row} à l'écran (row 0 = en haut), selon le sens de l'échiquier. */
+  function squareXY(square, flipped) {
+    const file = square.charCodeAt(0) - 97;
+    const rank = Number(square[1]);
+    const col = flipped ? 7 - file : file;
+    const row = flipped ? rank - 1 : 8 - rank;
+    return { x: col * SQ, y: row * SQ };
+  }
+
+  /**
+   * Dessine une position FEN en SVG. arrows = [{uci, kind: 'played' | 'theory'}].
+   * flipped = true pour voir l'échiquier du côté des Noirs.
+   */
+  function boardSvg(fen, flipped, arrows) {
+    const rows = fen.split(' ')[0].split('/');
+    let squares = '', pieces = '', coords = '';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const dark = (r + c) % 2 === 1;
+        squares += `<rect x="${c * SQ}" y="${r * SQ}" width="${SQ}" height="${SQ}" fill="${dark ? '#b58863' : '#f0d9b5'}"/>`;
+      }
+    }
+    rows.forEach((rowText, rankIdx) => {
+      let file = 0;
+      for (const ch of rowText) {
+        if (/\d/.test(ch)) { file += Number(ch); continue; }
+        const square = String.fromCharCode(97 + file) + (8 - rankIdx);
+        const { x, y } = squareXY(square, flipped);
+        const white = ch === ch.toUpperCase();
+        pieces += `<text x="${x + SQ / 2}" y="${y + SQ / 2 + 1}" text-anchor="middle" dominant-baseline="central"
+          font-size="32" class="${white ? 'pw' : 'pb'}">${GLYPHS[ch.toLowerCase()]}&#xFE0E;</text>`;
+        file++;
+      }
+    });
+    for (let i = 0; i < 8; i++) {
+      const fileLetter = String.fromCharCode(97 + (flipped ? 7 - i : i));
+      const rankNumber = flipped ? i + 1 : 8 - i;
+      coords += `<text x="${i * SQ + SQ - 3}" y="${8 * SQ - 3}" text-anchor="end" font-size="9" class="coord">${fileLetter}</text>`;
+      coords += `<text x="3" y="${i * SQ + 10}" font-size="9" class="coord">${rankNumber}</text>`;
+    }
+    const highlight = arrows.filter(a => ARROWS[a.kind].tint).flatMap(a =>
+      [a.uci.slice(0, 2), a.uci.slice(2, 4)].map(sq => {
+        const { x, y } = squareXY(sq, flipped);
+        return `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="${ARROWS[a.kind].tint}"/>`;
+      })).join('');
+    const lines = [...arrows].sort((a, b) => ARROWS[a.kind].z - ARROWS[b.kind].z).map(a => {
+      const style = ARROWS[a.kind];
+      const from = squareXY(a.uci.slice(0, 2), flipped), to = squareXY(a.uci.slice(2, 4), flipped);
+      const x1 = from.x + SQ / 2, y1 = from.y + SQ / 2, x2 = to.x + SQ / 2, y2 = to.y + SQ / 2;
+      const len = Math.hypot(x2 - x1, y2 - y1), shorten = 12;
+      const ex = x2 - (x2 - x1) * shorten / len, ey = y2 - (y2 - y1) * shorten / len;
+      return `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${style.color}" stroke-width="${style.width}"
+        stroke-linecap="round" ${style.dash ? `stroke-dasharray="${style.dash}"` : ''} marker-end="url(#ah-${a.kind})"/>`;
+    }).join('');
+    const markers = Object.entries(ARROWS).map(([kind, s]) =>
+      `<marker id="ah-${kind}" viewBox="0 0 10 10" refX="3" refY="5" markerWidth="${s.width >= 7 ? 3 : 3.4}"
+        markerHeight="${s.width >= 7 ? 3 : 3.4}" orient="auto"><path d="M0 0L10 5L0 10Z" fill="${s.color}"/></marker>`).join('');
+    return `<svg viewBox="0 0 ${8 * SQ} ${8 * SQ}" class="board" role="img" aria-label="Échiquier">
+      <defs>${markers}</defs>
+      ${squares}${highlight}${coords}${pieces}${lines}</svg>`;
+  }
+
+  function showExitBoard(m) {
+    const flipped = m.color === 'BLACK';
+    const arrows = [
+      ...m.theoryUci.map(uci => ({ uci, kind: 'theory' })),
+      { uci: m.uci, kind: 'played' }
+    ];
+    $('exit-board').innerHTML = boardSvg(m.fen, flipped, arrows);
+    const verdict = m.classification
+      ? `<span class="badge ${m.classification}">${LABELS[m.classification]}</span> ${m.cpLoss > 0 ? '−' + m.cpLoss + ' cp' : 'aucune perte'} · position ${fmt(m.cpBefore)} → ${fmt(m.cpAfter)}`
+      : '<span class="status">non évalué par Stockfish</span>';
+    $('exit-board-info').innerHTML = `
+      <div class="status">${esc(m.eco || '')} ${esc(m.opening)}</div>
+      <div class="board-line">${esc(m.line) || 'Position de départ'}</div>
+      <p style="margin:10px 0 4px">Tu as joué <span class="played">${esc(m.moveNumber)} ${esc(m.san)}</span>
+        dans <strong>${m.count}</strong> partie${m.count > 1 ? 's' : ''} (score ${pct(m.score)}).</p>
+      <p style="margin:0 0 10px">${verdict}</p>
+      <p style="margin:0 0 4px"><span class="legend-dot" style="background:rgba(208,57,43,.9)"></span>flèche rouge : ton coup</p>
+      <p style="margin:0 0 10px"><span class="legend-dot" style="background:rgba(47,143,91,.75)"></span>flèches vertes : la théorie
+        ${m.theoryMoves.length ? '(' + m.theoryMoves.map(esc).join(', ') + ')' : '(aucun coup connu)'}</p>
+      ${m.links.length ? `<div class="row" style="margin:0">${m.links.map((l, j) =>
+        `<a class="button-link" href="${esc(l)}" target="_blank" rel="noopener">Voir la partie ${j + 1} sur Chess.com</a>`).join('')}</div>` : ''}`;
+    $('exit-board-wrap').style.display = 'grid';
+  }
+
+  async function showGames(stats, row) {
+    document.querySelectorAll('#openings tr').forEach(r => r.classList.remove('selected'));
+    row.classList.add('selected');
+    try {
+      const params = new URLSearchParams({ family: stats.family, color: stats.color });
+      if ($('time-class').value) params.set('timeClass', $('time-class').value);
+      const games = await api(`/api/players/${encodeURIComponent(currentPlayer)}/games?${params}`);
+      $('games-title').textContent = `${stats.family} avec les ${COLORS[stats.color]} — ${games.length} parties`;
+      const variants = stats.variants.length > 1
+        ? stats.variants.map(v => `<tr class="variants"><td colspan="7">${esc(v.eco || '')} ${esc(v.name)} : ${v.games} parties, ${pct(v.score)}</td></tr>`).join('')
+        : '';
+      $('games').innerHTML = variants + games.map((g, i) => `
+        <tr>
+          <td>${g.date || '?'}</td>
+          <td>${esc(g.opponent)}</td>
+          <td><span class="badge ${g.outcome}">${OUTCOMES[g.outcome]}</span></td>
+          <td>${TIME_CLASSES[g.timeClass]}</td>
+          <td>${esc(g.eco || '')} ${esc(g.opening)}</td>
+          <td class="num">${g.bookPlies} demi-coups</td>
+          <td><button data-game="${i}">Analyser</button>${g.link ? ` <a href="${esc(g.link)}" target="_blank" rel="noopener">Chess.com</a>` : ''}</td>
+        </tr>`).join('');
+      $('games').querySelectorAll('button[data-game]').forEach(b => b.addEventListener('click', () => {
+        $('pgn').value = games[b.dataset.game].pgn;
+        $('analysis-title').scrollIntoView({ behavior: 'smooth' });
+        analyze();
+      }));
+      $('games-panel').style.display = 'block';
+      $('games-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (e) {
+      libError(e.message);
+    }
+  }
+
   function renderChart(moves) {
     // Évaluation vue des Blancs, bornée à ±1000 puis écrasée pour lisibilité
     const white = m => m.color === 'WHITE' ? m.cpAfter : -m.cpAfter;
@@ -210,7 +958,7 @@
     const y = cp => H / 2 - squash(cp) * (H / 2 - pad);
     const line = evals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     const area = `${x(0)},${H} ${line} ${x(evals.length - 1)},${H}`;
-    const dots = moves.map((m, i) => ['MISTAKE', 'BLUNDER', 'INACCURACY'].includes(m.classification)
+    const dots = moves.map((m, i) => ['MISTAKE', 'BLUNDER', 'INACCURACY', 'BRILLIANT'].includes(m.classification)
       ? `<circle cx="${x(i + 1)}" cy="${y(evals[i + 1])}" r="5" fill="var(--${m.classification.toLowerCase()})">
            <title>${Math.ceil(m.ply / 2)}${m.color === 'WHITE' ? '.' : '…'} ${esc(m.san)} — ${LABELS[m.classification]}</title></circle>`
       : '').join('');

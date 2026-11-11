@@ -3,6 +3,8 @@ package fr.mehdi.chessalizer.domain.model;
 public enum MoveClassification {
     /** Coup théorique : la position reste dans la base d'ouvertures, le coup n'est pas jugé. */
     BOOK(-1),
+    /** Sacrifice qui reste le meilleur coup ou presque : voir {@link BrilliantRule}. */
+    BRILLIANT(-1),
     BEST(10),
     GOOD(50),
     INACCURACY(100),

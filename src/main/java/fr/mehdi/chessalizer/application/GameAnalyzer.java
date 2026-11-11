@@ -5,6 +5,7 @@ import com.github.bhlangonijr.chesslib.move.Move;
 import com.github.bhlangonijr.chesslib.move.MoveConversionException;
 import com.github.bhlangonijr.chesslib.move.MoveList;
 import fr.mehdi.chessalizer.domain.model.AnalyzedMove;
+import fr.mehdi.chessalizer.domain.model.BrilliantRule;
 import fr.mehdi.chessalizer.domain.model.EngineScore;
 import fr.mehdi.chessalizer.domain.model.GameAnalysis;
 import fr.mehdi.chessalizer.domain.model.GamePhase;
@@ -39,6 +40,7 @@ public class GameAnalyzer {
         List<Integer> scores = new ArrayList<>(moves.size() + 1);
         List<GamePhase> phases = new ArrayList<>(moves.size());
         List<Boolean> bookFlags = new ArrayList<>(moves.size());
+        List<Integer> sacrifices = new ArrayList<>(moves.size());
         scores.add(evaluate(board));
 
         boolean inBook = true;
@@ -48,7 +50,11 @@ public class GameAnalyzer {
         for (int i = 0; i < moves.size(); i++) {
             // chesslib peut "deviner" un coup illégal (ex. 1. e5 -> e2e5) : on vérifie contre les coups légaux
             Move move = moves.get(i);
-            if (!board.legalMoves().contains(move) || !board.doMove(move, true)) {
+            if (!board.legalMoves().contains(move)) {
+                throw new InvalidGameException("Coup illégal au demi-coup " + (i + 1) + " : " + sans.get(i));
+            }
+            sacrifices.add(SacrificeDetector.sacrificedMaterial(board, move));
+            if (!board.doMove(move, true)) {
                 throw new InvalidGameException("Coup illégal au demi-coup " + (i + 1) + " : " + sans.get(i));
             }
             String fen = board.getFen();
@@ -70,7 +76,8 @@ public class GameAnalyzer {
             int cpBefore = scores.get(i);        // trait au joueur qui va jouer
             int cpAfter = -scores.get(i + 1);    // trait à l'adversaire : on inverse
             var evaluation = new MoveEvaluation(i + 1, sans.get(i), cpBefore, cpAfter);
-            result.add(AnalyzedMove.of(evaluation, phases.get(i), bookFlags.get(i)));
+            boolean brilliant = !bookFlags.get(i) && BrilliantRule.isBrilliant(sacrifices.get(i), cpBefore, cpAfter);
+            result.add(AnalyzedMove.of(evaluation, phases.get(i), bookFlags.get(i), brilliant));
         }
         return new GameAnalysis(opening, result);
     }
