@@ -147,8 +147,9 @@ chesslib est une **librairie Java embarquée** dans l'application : elle connaî
 
 ## 3. Organisation du code
 
-Le code suit une **architecture en couches de type hexagonale** : le cœur métier (`domain`)
-ne dépend de rien, et les détails techniques (Stockfish, HTTP) sont à l'extérieur.
+Le code suit une **architecture hexagonale** : le cœur métier (`domain`) ne dépend que de Java
+et de chesslib, et les détails techniques (Spring, Stockfish, HTTP, disque) sont à l'extérieur.
+Ces règles sont **vérifiées à chaque build** par `ArchitectureTest` (voir plus bas).
 
 ```
 src/main/java/fr/mehdi/chessalizer/
@@ -156,61 +157,57 @@ src/main/java/fr/mehdi/chessalizer/
 ├── PingController.java              GET /ping (vérification simple)
 ├── GreetingsService.java            message renvoyé par /ping
 │
-├── domain/                          ── CŒUR MÉTIER : Java pur, aucune dépendance technique
-│   ├── model/
-│   │   ├── Color.java               Blancs / Noirs
-│   │   ├── Material.java            pièces restantes + occupation des rangées du fond
-│   │   ├── GamePhase.java           ouverture / milieu / finale selon théorie + matériel
-│   │   ├── MoveClassification.java  BOOK / BEST / GOOD / INACCURACY / MISTAKE / BLUNDER
-│   │   ├── MoveEvaluation.java      un coup + évaluation avant/après
-│   │   ├── AnalyzedMove.java        MoveEvaluation + camp + phase + théorique ?
-│   │   ├── Opening.java             ouverture nommée (code ECO + nom)
-│   │   ├── GameAnalysis.java        résultat complet : ouverture + coups
-│   │   ├── EngineScore.java         score brut d'un moteur (centipions ou mat)
-│   │   ├── Username.java            pseudo Chess.com validé et normalisé
-│   │   ├── GameOutcome.java         WIN / DRAW / LOSS du point de vue du joueur
-│   │   ├── TimeClass.java           BULLET / BLITZ / RAPID / DAILY / UNKNOWN
-│   │   ├── ImportedGame.java        une partie importée (couleur, adversaire, résultat, ouverture…)
-│   │   ├── ScoreCard.java           bilan gains / nulles / défaites + score
-│   │   └── OpeningStats.java        bilan d'une famille d'ouverture et de ses variantes
-│   └── port/
-│       ├── ChessEngine.java         interface « un moteur sait évaluer une position »
-│       ├── OpeningBook.java         interface « une base sait si une position est théorique »
-│       ├── GameSource.java          interface « une source fournit les parties d'un joueur par mois »
-│       ├── GameStore.java           interface « un stockage garde ces parties »
-│       └── PlayerNotFoundException.java
+├── domain/                          ── CŒUR MÉTIER : Java + chesslib, ni Spring ni adaptateurs
+│   ├── model/                       le vocabulaire et les règles portées par les objets
+│   │   ├── Color, GamePhase, MoveClassification, GameOutcome, TimeClass     (énumérations)
+│   │   ├── Material, MoveEvaluation, AnalyzedMove, GameAnalysis, EngineScore
+│   │   ├── Opening, Username, ImportedGame, ScoreCard, OpeningStats
+│   │   ├── Deviation, DeviationGroup, DeviationSummary, BrilliantMove
+│   │   ├── EvaluatedPly, CriticalSequence, CriticalExercise, EngineResult
+│   │   ├── CriticalSequenceRule     règle de la séquence critique
+│   │   ├── WinProbability           centipions → probabilité de gain
+│   │   ├── GameFacts, Termination, StatBucket, Insight   statistiques générales
+│   │   ├── BrilliantRule            règle du coup brillant
+│   │   └── Uci                      validation des coups « e2e4 »
+│   ├── service/                     les règles des échecs qui concernent plusieurs objets
+│   │   ├── PgnParser                PGN → liste de coups
+│   │   ├── OpeningClassifier        reconnaît l'ouverture d'une partie
+│   │   ├── DeviationFinder          trouve ta sortie de théorie et les coups théoriques
+│   │   ├── SacrificeDetector        mesure un sacrifice (échanges sur la case d'arrivée)
+│   │   ├── MaterialCounter          échiquier → Material (pour GamePhase)
+│   │   ├── OpeningStatsCalculator   bilans par ouverture
+│   │   ├── CriticalSequenceFinder   trouve tes séquences critiques dans une partie évaluée
+│   │   ├── GameStatistics           bilans par heure, jour, session, série… et écarts marquants
+│   │   ├── KMeans, GameClusterer    classification non supervisée des parties
+│   │   └── Moves                    conversions d'un coup (SAN, UCI)
+│   └── port/                        les besoins du métier envers l'extérieur
+│       ├── ChessEngine, OpeningBook, GameSource, GameStore, EvaluationCache   (interfaces)
+│       └── PlayerNotFoundException, EngineUnavailableException, GameSourceUnavailableException
 │
-├── application/                     ── CAS D'USAGE : orchestration
-│   ├── GameAnalyzer.java            analyse une partie complète
-│   ├── PgnParser.java               nettoie un PGN → liste de coups
-│   ├── MaterialCounter.java         échiquier chesslib → Material
-│   ├── InvalidGameException.java    PGN vide / coup illégal
-│   ├── PgnGame.java / PgnSplitter.java   découpe un PGN de plusieurs parties (en-têtes + coups)
-│   ├── OpeningClassifier.java       reconnaît l'ouverture d'une partie sans moteur
-│   ├── OpeningStatsCalculator.java  regroupe les parties et calcule les bilans
-│   └── GameLibrary.java             import, stockage, bilans par ouverture
+├── application/                     ── CAS D'USAGE : orchestrent domaine et ports
+│   ├── GameAnalyzer                 analyser une partie
+│   ├── GameLibrary                  importer et lire les parties d'un joueur
+│   ├── DeviationAnalyzer            sorties de théorie par ouverture
+│   ├── BrilliantScanner             recherche des coups brillants en arrière-plan
+│   ├── CriticalSequenceScanner      recherche des séquences critiques en arrière-plan
+│   ├── GameFactsExtractor           en-têtes PGN → GameFacts, fuseau horaire, sessions
+│   ├── PlayerStatistics             statistiques générales (sans moteur)
+│   ├── PositionEvaluator            évaluation Stockfish avec cache
+│   ├── PgnGame, PgnSplitter         découpe un fichier PGN de plusieurs parties
+│   └── InvalidGameException         PGN vide / coup illégal
 │
-├── infrastructure/stockfish/        ── ADAPTATEUR TECHNIQUE vers Stockfish
-│   ├── StockfishEngine.java         implémente ChessEngine en pilotant stockfish.exe
-│   ├── UciParser.java               lit les lignes texte renvoyées par Stockfish
-│   ├── StockfishProperties.java     configuration (chemin, profondeur…)
-│   └── EngineException.java         Stockfish absent ou planté
+├── infrastructure/                  ── ADAPTATEURS DE SORTIE : implémentent les ports
+│   ├── stockfish/                   StockfishEngine (→ ChessEngine), UciParser, StockfishProperties, EngineException
+│   ├── openings/                    LichessOpeningBook (→ OpeningBook)
+│   ├── chesscom/                    ChessComClient (→ GameSource), ChessComProperties, ChessComException
+│   ├── storage/                     FileGameStore (→ GameStore), FileEvaluationCache et
+│   │                                InMemoryEvaluationCache (→ EvaluationCache), GameStorageProperties
+│   └── config/                      DomainServicesConfiguration : crée les services du domaine pour Spring
 │
-├── infrastructure/openings/         ── ADAPTATEUR vers la base d'ouvertures
-│   └── LichessOpeningBook.java      implémente OpeningBook à partir des fichiers .tsv
-│
-├── infrastructure/chesscom/         ── ADAPTATEUR vers l'API Chess.com
-│   ├── ChessComClient.java          implémente GameSource (HTTP, nouvelles tentatives)
-│   ├── ChessComProperties.java      configuration (URL, User-Agent, tentatives…)
-│   └── ChessComException.java       Chess.com injoignable / réponse inattendue
-│
-├── infrastructure/storage/          ── ADAPTATEUR disque
-│   ├── FileGameStore.java           implémente GameStore : data/games/{pseudo}/AAAA-MM.pgn
-│   └── GameStorageProperties.java   dossier de stockage
-│
-└── web/                             ── ADAPTATEUR HTTP
-    ├── AnalysisController.java      POST /api/analysis + gestion des erreurs
-    └── LibraryController.java       /api/players/{pseudo}/import, /openings, /games
+└── web/                             ── ADAPTATEURS D'ENTRÉE : appellent les cas d'usage
+    ├── AnalysisController           POST /api/analysis
+    ├── StatsController              GET /api/players/{pseudo}/stats
+    └── LibraryController            /api/players/{pseudo}/…
 
 src/main/resources/
 ├── application.properties           configuration
@@ -221,12 +218,12 @@ src/main/resources/
 ### Sens des dépendances
 
 ```mermaid
-flowchart TB
+flowchart LR
     web --> application
     application --> domain
-    infrastructure --> domain
-    application -. "ChessEngine (interface)" .-> domain
-    Spring["Spring (injection)"] -. "branche StockfishEngine<br/>dans GameAnalyzer" .-> infrastructure
+    infrastructure -- "implémente les ports" --> domain
+    web -. "exceptions du domaine" .-> domain
+    Spring["Spring (injection)"] -. "branche les adaptateurs<br/>et DomainServicesConfiguration" .-> infrastructure
 ```
 
 `GameAnalyzer` ne connaît **que les interfaces `ChessEngine` et `OpeningBook`**, jamais
@@ -235,6 +232,33 @@ Avantages :
 - dans les tests, on lui passe un **faux moteur** et une **base vide ou réelle** (pas besoin de Stockfish) ;
 - on pourrait remplacer Stockfish par un autre moteur ou une API en ligne en écrivant une
   seule nouvelle classe, sans toucher au reste.
+
+### Choix : chesslib est accepté dans le domaine
+
+Les règles des échecs (coups légaux, mat, notation) viennent de chesslib. Plutôt que de les
+cacher derrière un port, on **accepte chesslib dans le domaine**, au même titre que `java.time` :
+c'est une librairie de **calcul pur**, sans réseau, sans disque ni état global. Cela permet de
+garder dans le domaine les vraies règles métier (`DeviationFinder`, `SacrificeDetector`…) sans
+écrire une couche d'adaptation coûteuse. Si un jour il fallait remplacer chesslib, seul le
+paquet `domain.service` serait concerné.
+
+Les services du domaine n'ont **aucune annotation Spring** : ils sont créés par
+`infrastructure/config/DomainServicesConfiguration`.
+
+### Règles vérifiées par `ArchitectureTest` (ArchUnit)
+
+| Règle | Pourquoi |
+|---|---|
+| Le **domaine** ne dépend que de lui-même, de Java et de chesslib | C'est le cœur métier |
+| L'**application** ne dépend ni de l'infrastructure ni du web | Les cas d'usage passent par les ports |
+| L'**infrastructure** ne dépend ni de l'application ni du web | Un adaptateur implémente un port, rien d'autre |
+| Le **web** ne dépend pas de l'infrastructure | Il attrape les exceptions du domaine (`EngineUnavailableException`…), pas celles des adaptateurs |
+| Les **ports** sont des interfaces (sauf les exceptions) | Un port décrit un besoin ; l'implémentation est ailleurs |
+| Les **services du domaine** n'ont pas d'annotation `@Component` / `@Service` | Le domaine ne connaît pas Spring |
+
+Si une modification enfreint une règle, `./mvnw test` échoue avec un message qui nomme la classe
+fautive. Lors de sa mise en place, ArchUnit a d'ailleurs trouvé une implémentation cachée dans le
+port `EvaluationCache` (`inMemory()`), déplacée depuis dans `InMemoryEvaluationCache`.
 
 ---
 
@@ -422,6 +446,90 @@ Deux usages :
 été calculé. Pendant la recherche, Stockfish est partagé : l'analyse d'une partie reste possible
 mais plus lente.
 
+### Séquences critiques
+
+Une **séquence critique** regroupe les quelques coups (4 des tiens au plus) qui te font passer d'une
+position **égale ou avantageuse** à un **vrai avantage pour l'adversaire**. Elle se rejoue comme un
+exercice. La règle est décrite par `CriticalSequenceRule` :
+
+| Condition | Seuil |
+|---|---|
+| Ton **coup fautif** (fin de la séquence) | perd ≥ 10 points de probabilité de gain **et** laisse une évaluation ≤ −1 |
+| Le **début** de la séquence | un de tes coups (hors théorie), au plus 4 coups avant, joué depuis une position ≥ −0,5 |
+| La **perte totale** | ≥ 25 points de probabilité de gain |
+| Plusieurs séquences par partie | une nouvelle séquence ne peut commencer qu'après être revenu à ≥ −0,5 |
+
+Les pertes sont mesurées en **probabilité de gain** (`WinProbability`, formule de Lichess) et pas
+en centipions : 0 → −2,5 fait perdre 21 points (50 % → 28 %), alors que −4 → −6 dans une partie
+déjà perdue n'en fait perdre que 9 et n'est donc pas retenu.
+
+Le meilleur coup de Stockfish, affiché dans l'exercice, sort de **la même recherche** que
+l'évaluation : `ChessEngine.analyse(fen)` renvoie le score et le `bestmove` du protocole UCI.
+
+Deux usages :
+- **analyse d'une partie** : `GameAnalyzer` évalue déjà chaque position ; il en tire les séquences
+  des **deux camps** (`CriticalSequenceFinder`), sans recherche Stockfish supplémentaire ;
+- **tes parties récentes** : `CriticalSequenceScanner` analyse en arrière-plan tes N dernières
+  parties (10 à 100, au choix). Il faut évaluer **chaque position**, soit **environ 40 s par
+  partie** la première fois (10 parties ≈ 7 min sur le PC de développement). Les évaluations vont
+  dans le cache disque, donc relancer est ensuite rapide ; les meilleurs coups sont gardés en
+  mémoire seulement.
+
+Exemple réel (10 dernières parties du joueur) : 7 séquences, dont une du coup 38 au coup 41 où le
+joueur passe de +6,5 (92 % de chances de gain) à −5,4 (12 %).
+
+### Statistiques générales et types de parties
+
+Tout est calculé **sans Stockfish**, à partir des en-têtes et des commentaires d'horloge du PGN
+Chess.com : environ 7 s au premier calcul pour 5 000 parties (lecture), 1 s ensuite.
+
+**Les faits d'une partie** (`GameFacts`, extraits par `GameFactsExtractor`) : heure de début convertie
+de l'UTC vers le fuseau du joueur (`chessalizer.timezone`, `Europe/Paris` par défaut), Elo des deux
+joueurs, cadence, façon dont la partie s'est terminée (`[Termination]`), nombre de demi-coups, temps
+restant au joueur à la fin (dernier `[%clk]`), et **sessions** : deux parties séparées de moins de
+30 minutes font partie de la même session. On en déduit le rang dans la session, le résultat de la
+partie précédente et la série de défaites juste avant (tilt).
+
+**Comparer à l'Elo, pas au score brut.** Chaque groupe est jugé sur son **écart à l'attendu** :
+résultat (1, ½, 0) moins score attendu d'après les deux Elo (`1 / (1 + 10^((Elo adverse − Elo) / 400))`).
+Sans cela, « tu gagnes plus le dimanche » pourrait simplement vouloir dire « tu joues contre plus
+faible le dimanche ». La statistique t de l'écart moyen mesure s'il est explicable par le hasard.
+
+**Écarts marquants** (`GameStatistics.insights`) : groupes d'au moins 30 parties avec |t| ≥ 2,5. Le
+seuil est plus strict que le 2 habituel car on teste plusieurs dizaines de groupes à la fois : avec
+|t| ≥ 2, on trouverait des « découvertes » dues au seul hasard. Les heures sont jugées par tranches
+(nuit, matin, après-midi, soirée, tard), et l'écart d'Elo est exclu, puisqu'il est déjà dans l'attendu.
+
+**Classification non supervisée** (`GameClusterer`, `KMeans`) : un k-means (initialisation k-means++,
+5 essais, graine fixe pour des résultats reproductibles) regroupe les parties d'après 11 coordonnées
+centrées-réduites : heure (en sinus et cosinus, pour que 23 h soit proche de 0 h), week-end,
+logarithme du temps de base, longueur, rang dans la session, écart d'Elo, couleur, théorie jouée,
+temps restant, défaites juste avant. **Le résultat n'est jamais utilisé** : on le regarde seulement
+après coup, groupe par groupe (un test vérifie qu'inverser tous les résultats donne les mêmes
+groupes). Le nombre de groupes, de 3 à 6, est celui qui maximise l'**indice de silhouette** (calculé
+sur un échantillon de 1 500 parties). Chaque groupe est décrit par ses caractéristiques les plus
+distinctives (|z| ≥ 0,5).
+
+Limites assumées : le temps restant et la longueur ne sont connus qu'en fin de partie, ils sont donc
+en partie liés au résultat ; et une silhouette faible (< 0,25) signifie des groupes qui se
+chevauchent, que la page présente comme des tendances plutôt que des catégories nettes.
+
+**Graphiques.** Les couleurs suivent les règles de visualisation suivies dans tout le projet :
+- **donuts** pour un tout partagé en peu de parts (6 au plus, les plus petites regroupées en
+  « autres ») ; couleur **fixe par catégorie** (« au temps » a la même couleur partout), légende avec
+  pourcentage et nombre, détail au survol ;
+- palette catégorielle à 6 couleurs **vérifiée par le script de validation** (lisible par les
+  daltoniens, en mode clair et sombre) ; les trois couleurs claires sous le contraste 3:1 sont
+  compensées par les étiquettes de la légende ;
+- **bleu / rouge** (et non vert / rouge, que les daltoniens confondent) pour « mieux / moins bien que
+  prévu » et pour gains / défaites, gris pour les nulles et les écarts non significatifs ;
+- barres en **pointillés** pour les groupes de moins de 30 parties, exclues de l'échelle.
+
+Exemple réel (5 135 parties) : écarts marquants **avec les Blancs** (+3,3 points), **avec les Noirs**
+(−3,0) et **la nuit** (+6,6) ; défaites à 56 % par abandon, 23 % mat, 16 % au temps ; 5 types de
+parties (silhouette 0,15) dont « juste après des défaites, tard dans la session » (−1,6 points) et
+« parties daily contre beaucoup plus faible ».
+
 ## 5. Les classes une par une
 
 ### Point d'entrée
@@ -526,13 +634,43 @@ parties : bilan, quelques liens d'exemple, et une `Evaluation` Stockfish faculta
 algébrique et UCI), prise offerte à l'adversaire (`captureUci`, ou null), matériel sacrifié,
 évaluations avant et après, ouverture, adversaire, résultat, date, lien et PGN.
 
+**`WinProbability`** — `of(cp)` donne la probabilité de gain (0 à 100, 50 à l'égalité) avec la
+formule de Lichess ; `drop(avant, après)` donne les points perdus par un coup.
+
+**`EvaluatedPly`** (record) — un demi-coup avec sa position (FEN), son coup (SAN et UCI), ses
+évaluations avant et après (point de vue du camp qui joue) et son statut théorique. `winDrop()`
+et `classification()` en découlent.
+
+**`CriticalSequenceRule`** — les seuils de la séquence critique (voir la section 4).
+
+**`CriticalSequence`** (record) — la couleur du joueur et ses `Step` : des demi-coups consécutifs
+qui commencent et finissent par un coup du joueur, chacun avec le meilleur coup du moteur
+(`bestSan`, `bestUci`, null si inconnu). Fournit `startFen()`, `error()` (le coup fautif),
+`cpStart()`, `cpEnd()`, `winDrop()` et `playerMoves()`.
+
+**`CriticalExercise`** (record) — une séquence trouvée dans une partie importée, avec le contexte
+de la partie : ouverture, adversaire, résultat, cadence, date, lien et PGN.
+
+**`EngineResult`** (record) — le score et le meilleur coup (UCI, ou null) d'une même recherche.
+
+**`GameFacts`** (record) — les faits d'une partie pour les statistiques générales (voir la section 4) ;
+`expectedScore()` (formule Elo), `residual()` (résultat − attendu), `eloGap()`, `hour()`, `dayOfWeek()`.
+
+**`Termination`** — mat, abandon, temps, déconnexion, accord, répétition, pat, matériel insuffisant,
+50 coups, autre.
+
+**`StatBucket`** (record) — bilan d'un groupe : `ScoreCard`, score attendu moyen, écart moyen à
+l'attendu (`residual`) et sa statistique t. **`Insight`** (record) — un groupe dont l'écart est marquant.
+
 **`DeviationSummary`** (record) — pour une famille et une couleur : nombre de parties, nombre de
 sorties de théorie du joueur, nombre de coups de sortie différents, score des parties concernées,
 numéro de coup moyen de la sortie et `deviationRate()`.
 
 ### `domain.port`
 
-**`ChessEngine`** (interface) — une seule méthode : `EngineScore evaluate(String fen)`.
+**`ChessEngine`** (interface) — `EngineScore evaluate(String fen)`, et `analyse(fen)` qui renvoie
+aussi le meilleur coup (`EngineResult`). `analyse` a une implémentation par défaut sans meilleur
+coup, donc un faux moteur de test peut rester une simple lambda ; `StockfishEngine` la redéfinit.
 C'est le « contrat » que doit respecter n'importe quel moteur. Le domaine et l'application ne
 dépendent que de lui.
 
@@ -547,15 +685,25 @@ de la plus longue ligne : inutile de rejouer une partie au-delà pour trouver so
 **`GameStore`** (interface) — `months`, `save`, `read` par joueur et par mois. Implémentée par
 `FileGameStore` ; on pourrait passer à une base de données sans toucher au reste.
 
-**`PlayerNotFoundException`** — le joueur n'existe pas chez la source (**HTTP 404**).
+**`EvaluationCache`** (interface) — évaluations déjà calculées, par position. Implémentée par
+`FileEvaluationCache` (sur disque, utilisée par l'application) et `InMemoryEvaluationCache`
+(en mémoire, pour les tests).
 
-**`EvaluationCache`** (interface) — évaluations déjà calculées, par position. `inMemory()` donne
-un cache volatil ; `FileEvaluationCache` le recopie sur disque.
+**Exceptions du domaine** — ce que le web a besoin de savoir, sans connaître les adaptateurs :
 
-### `application` — les cas d'usage
+| Exception | Signification | Levée par (sous-classe) | HTTP |
+|---|---|---|---|
+| `PlayerNotFoundException` | Le joueur n'existe pas chez la source | `ChessComClient` | 404 |
+| `EngineUnavailableException` | Le moteur est introuvable ou a planté | `EngineException` (Stockfish) | 503 |
+| `GameSourceUnavailableException` | La source de parties est injoignable | `ChessComException` | 502 |
 
-**`PgnParser`** — classe utilitaire. `extractSanMoves(pgn)` transforme un PGN brut en liste de
-coups, en retirant :
+### `domain.service` — les règles des échecs
+
+Classes **sans état et sans annotation Spring**, qui utilisent chesslib. `OpeningClassifier` et
+`DeviationFinder` ont besoin de l'`OpeningBook` : elles sont créées par
+`DomainServicesConfiguration`. Les autres ne contiennent que des méthodes statiques.
+
+**`PgnParser`** — `extractSanMoves(pgn)` transforme un PGN brut en liste de coups, en retirant :
 - les en-têtes `[Event "…"]`,
 - les commentaires `{…}` et `; …`,
 - les variantes `( … )`, même imbriquées (erreur si une parenthèse n'est pas fermée),
@@ -563,8 +711,53 @@ coups, en retirant :
 - les numéros de coups `1.` et `1...`,
 - le résultat `1-0`, `0-1`, `1/2-1/2`, `*`.
 
-**`MaterialCounter`** — classe utilitaire qui parcourt les 64 cases d'un échiquier chesslib et
-construit le `Material` du domaine. Le domaine reste ainsi indépendant de chesslib.
+**`OpeningClassifier`** — reconnaît l'ouverture d'une partie sans moteur : il rejoue les premiers
+coups (au plus `maxPlies() + 1`) tant que la position reste dans la base, et garde la position
+nommée la plus profonde. Si un coup illisible apparaît après l'ouverture, l'ouverture est quand
+même reconnue.
+
+**`DeviationFinder`** — à partir d'une `ImportedGame` (qui connaît déjà son nombre de demi-coups
+théoriques), rejoue la partie jusqu'au premier coup hors théorie. Ne renvoie rien si la partie
+finit dans la théorie, si c'est l'adversaire qui en sort, ou si le PGN est illisible. Calcule
+aussi les coups qui seraient restés théoriques : chaque coup légal est essayé et gardé si la
+position obtenue est dans la base.
+
+**`SacrificeDetector`** — matériel perdu par un coup si l'adversaire répond au mieux sur la case
+d'arrivée (voir « Coups brillants »). Gère la prise en passant et la promotion ; ne voit pas les
+sacrifices qui laissent une **autre** pièce en prise. `captureReplyUci` donne la prise que
+l'adversaire peut faire juste après (sa pièce la moins chère), pour la dessiner sur l'échiquier.
+
+**`MaterialCounter`** — parcourt les 64 cases d'un échiquier chesslib et construit le `Material`
+utilisé par `GamePhase`.
+
+**`OpeningStatsCalculator`** — regroupe les parties par (couleur, famille), calcule le bilan de
+chaque groupe et de chaque variante, puis trie (voir la [section 4](#import-chesscom-et-bilan-par-ouverture)).
+
+**`Moves`** — conversions d'un coup chesslib : `uci(move)` (`e2e4`, `e1g1` pour le roque),
+`san(fen, move)` (`Nf3`, `exd5`, `O-O`) et `sanOfUci(fen, uci)`, qui traduit le meilleur coup du
+moteur en notation algébrique (null s'il n'est pas légal).
+
+**`GameStatistics`** — `compute(faits)` renvoie les bilans par heure, tranche de journée, jour,
+week-end, rang dans la session, partie précédente (tilt), écart d'Elo, longueur, cadence et couleur,
+les façons de gagner et de perdre, et les écarts marquants (≥ 30 parties, |t| ≥ 2,5, 10 au plus).
+
+**`KMeans`** — k-moyennes avec initialisation k-means++, plusieurs essais, graine fixe ; et indice
+de silhouette sur échantillon. Écrit à la main (une centaine de lignes), sans librairie.
+
+**`GameClusterer`** — décrit chaque partie par 9 caractéristiques plus l'heure, les centre et
+réduit, essaie k = 3 à 6 et garde la meilleure silhouette ; chaque groupe reçoit son bilan, son heure
+moyenne (moyenne circulaire) et ses caractéristiques triées par |z|. Moins de 100 parties : pas de
+regroupement.
+
+**`CriticalSequenceFinder`** — calcul pur sur une liste d'`EvaluatedPly` : pour chaque coup du
+joueur qui remplit la condition de « coup fautif », il cherche, dans les 4 coups précédents du
+joueur, le premier joué hors théorie depuis une position ≥ −0,5, puis vérifie la perte totale. Il
+n'appelle aucun moteur : les meilleurs coups sont ajoutés ensuite par l'application.
+
+### `application` — les cas d'usage
+
+Ils orchestrent les services et les ports du domaine. Ils n'ont **aucune règle d'échecs propre**
+et ne connaissent aucun adaptateur.
 
 **`GameAnalyzer`** (`@Service`) — le cœur de l'analyse, voir la [section 4](#4-déroulement-dune-analyse).
 Il reçoit un `ChessEngine` et un `OpeningBook` et renvoie un `GameAnalysis`.
@@ -582,47 +775,46 @@ Elle est transformée en **HTTP 400** par le contrôleur.
 
 **`PgnSplitter` / `PgnGame`** — découpe un fichier PGN de plusieurs parties : une nouvelle
 partie commence à chaque ligne d'en-tête `[Tag "valeur"]` qui suit des coups. Chaque `PgnGame`
-garde ses en-têtes, ses coups et son texte complet.
+garde ses en-têtes, ses coups et son texte complet. (Restés dans l'application : c'est de la
+lecture de fichier, pas une règle d'échecs.)
 
-**`OpeningClassifier`** (`@Component`) — reconnaît l'ouverture d'une partie sans moteur : il
-rejoue les premiers coups (au plus `maxPlies() + 1`) tant que la position reste dans la base, et
-garde la position nommée la plus profonde. Si un coup illisible apparaît après l'ouverture,
-l'ouverture est quand même reconnue.
-
-**`OpeningStatsCalculator`** — regroupe les parties par (couleur, famille), calcule le bilan de
-chaque groupe et de chaque variante, puis trie (voir la [section 4](#import-chesscom-et-bilan-par-ouverture)).
-
-**`DeviationFinder`** (`@Component`) — à partir d'une `ImportedGame` (qui connaît déjà son nombre
-de demi-coups théoriques), rejoue la partie jusqu'au premier coup hors théorie. Ne renvoie rien si
-la partie finit dans la théorie, si c'est l'adversaire qui en sort, ou si le PGN est illisible.
-Calcule aussi les coups qui seraient restés théoriques : chaque coup légal est essayé et gardé si
-la position obtenue est dans la base.
-
-**`PositionEvaluator`** (`@Component`) — évalue une position avec Stockfish (point de vue du camp
-au trait, borné à ±1000) en gérant mat, pat et matériel insuffisant sans appeler le moteur. Les
-résultats passent par l'`EvaluationCache` (fichier sur disque dans l'application) : une position
-n'est évaluée qu'une fois, même après un redémarrage. Les échecs du moteur ne sont pas mis en cache.
-
-**`SacrificeDetector`** — matériel perdu par un coup si l'adversaire répond au mieux sur la case
-d'arrivée (voir « Coups brillants »). Gère la prise en passant et la promotion ; ne voit pas les
-sacrifices qui laissent une **autre** pièce en prise. `captureReplyUci` donne la prise que
-l'adversaire peut faire juste après (sa pièce la moins chère), pour la dessiner sur l'échiquier.
-
-**`BrilliantScanner`** (`@Service`) — recherche des coups brillants en arrière-plan : `start`
-(ne relance pas une recherche en cours ou déjà faite sur les mêmes parties), `status` (état,
-progression, `stale` si de nouvelles parties ont été importées depuis), `results` (filtrables par
-cadence, du plus récent au plus ancien). Les résultats sont en mémoire ; après un redémarrage, il
-faut relancer la recherche, qui va vite grâce au cache des évaluations.
+**`GameLibrary`** (`@Service`) — orchestre l'import (`importGames`), la lecture des parties
+stockées (`games`, avec cache), les bilans (`openingStats`) et les filtres (`filter` par cadence,
+famille et couleur, du plus récent au plus ancien). Les dates PGN sont lues strictement :
+`2024.02.30` est refusée au lieu d'être transformée en 29 février.
 
 **`DeviationAnalyzer`** (`@Service`) — calcule une fois les sorties de théorie de toutes les
 parties (le résultat est recalculé après chaque import), puis fournit le bilan par ouverture
 (`summaries`) et le détail d'une ouverture (`detail`). Les coups sont regroupés par
 (pièces + trait + roques, coup), donc les transpositions sont fusionnées.
 
-**`GameLibrary`** (`@Service`) — orchestre l'import (`importGames`), la lecture des parties
-stockées (`games`, avec cache), les bilans (`openingStats`) et les filtres (`filter` par cadence,
-famille et couleur, du plus récent au plus ancien). Les dates PGN sont lues strictement :
-`2024.02.30` est refusée au lieu d'être transformée en 29 février.
+**`PositionEvaluator`** (`@Component`) — évalue une position avec Stockfish (point de vue du camp
+au trait, borné à ±1000) en gérant mat, pat et matériel insuffisant sans appeler le moteur. Les
+résultats passent par l'`EvaluationCache` (fichier sur disque dans l'application) : une position
+n'est évaluée qu'une fois, même après un redémarrage. Les échecs du moteur ne sont pas mis en cache.
+`bestMove(fen)` donne le meilleur coup de la même recherche ; il est gardé en mémoire seulement.
+Après un redémarrage, il est recalculé à la demande.
+
+**`GameFactsExtractor`** — lit `UTCDate`/`UTCTime`, `EndDate`/`EndTime`, les Elo, `TimeControl`,
+`Termination` et les `[%clk]` de chaque partie, convertit l'heure dans le fuseau du joueur, trie
+chronologiquement et reconstitue les sessions (écart ≤ 30 min). Les parties sans heure UTC sont ignorées.
+
+**`PlayerStatistics`** (`@Service`) — garde les faits en mémoire jusqu'au prochain import et produit le
+rapport (bilans, écarts marquants, types de parties), éventuellement filtré par cadence. Les sessions
+sont calculées sur toutes les parties avant le filtre.
+
+**`CriticalSequenceScanner`** (`@Service`) — recherche des séquences critiques en arrière-plan sur
+les N parties les plus récentes (1 à 500) : rejoue chaque partie, évalue toutes ses positions via
+`PositionEvaluator`, appelle `CriticalSequenceFinder` pour la couleur du joueur, puis ajoute les
+meilleurs coups (`PositionEvaluator.bestMove`). Même principe que `BrilliantScanner` : `start` (ne
+relance pas une recherche identique déjà faite), `status` (parties traitées, séquences trouvées,
+`stale`), `results` (filtrables par cadence).
+
+**`BrilliantScanner`** (`@Service`) — recherche des coups brillants en arrière-plan : `start`
+(ne relance pas une recherche en cours ou déjà faite sur les mêmes parties), `status` (état,
+progression, `stale` si de nouvelles parties ont été importées depuis), `results` (filtrables par
+cadence, du plus récent au plus ancien). Les résultats sont en mémoire ; après un redémarrage, il
+faut relancer la recherche, qui va vite grâce au cache des évaluations.
 
 ### `infrastructure.stockfish` — l'adaptateur Stockfish
 
@@ -646,8 +838,8 @@ famille et couleur, du plus récent au plus ancien). Les dates PGN sont lues str
 `chessalizer.stockfish.*` dans `application.properties`. Valeurs par défaut : `path=stockfish`,
 `depth=16`, `threads=2`, `hashMb=128`. Refuse un chemin vide et les nombres ≤ 0.
 
-**`EngineException`** — Stockfish introuvable, planté ou sans réponse. Transformée en
-**HTTP 503** par le contrôleur.
+**`EngineException`** — Stockfish introuvable, planté ou sans réponse. Hérite de
+`EngineUnavailableException` (domaine), que le contrôleur transforme en **HTTP 503**.
 
 ### `infrastructure.openings` — l'adaptateur base d'ouvertures
 
@@ -674,7 +866,7 @@ Le chargement prend une fraction de seconde (7 981 positions). Les données rest
 - `monthPgn` télécharge `/games/AAAA/MM/pgn` (404 → texte vide) ;
 - en cas de 429, d'erreur 5xx ou d'erreur réseau, il retente (3 tentatives par défaut, attente
   doublée à chaque fois). Les autres erreurs sont levées tout de suite en `ChessComException`,
-  transformée en **HTTP 502**.
+  qui hérite de `GameSourceUnavailableException` (domaine) et devient **HTTP 502**.
 
 **`ChessComProperties`** — `chessalizer.chesscom.*` : `base-url`, `user-agent`,
 `max-attempts`, `retry-delay-ms`, `timeout-seconds`.
@@ -694,6 +886,15 @@ dossier de lancement).
 `chessalizer.evaluations.file`, qui contient la profondeur dans son nom
 (`data/evaluations-depth16.tsv`) : changer de profondeur repart sur un cache propre. Les lignes
 abîmées sont ignorées.
+
+**`InMemoryEvaluationCache`** (implémente `EvaluationCache`) — cache en mémoire seulement, sans
+annotation Spring : il sert aux tests, l'application utilise `FileEvaluationCache`.
+
+### `infrastructure.config` — l'assemblage
+
+**`DomainServicesConfiguration`** (`@Configuration`) — déclare comme beans Spring les services
+du domaine qui ont besoin d'un port (`OpeningClassifier`, `DeviationFinder`, avec l'`OpeningBook`).
+C'est le seul endroit où le domaine et Spring se rencontrent.
 
 ### `web` — l'API HTTP
 
@@ -724,6 +925,9 @@ abîmées sont ignorées.
 | `POST /import` | Importe les parties : `{availableMonths, downloadedMonths, games, skipped}` |
 | `GET /openings?timeClass=BLITZ` | Bilans par famille et par couleur, de la pire à la meilleure, avec les variantes |
 | `GET /games?family=…&color=WHITE&timeClass=…` | Parties filtrées (date, adversaire, résultat, ouverture, lien, PGN) |
+| `GET /stats?timeClass=…` | Statistiques générales : bilans par dimension (`HOUR`, `DAYPART`, `WEEKDAY`, `WEEKEND`, `SESSION`, `STREAK`, `ELO_GAP`, `LENGTH`, `TIME_CLASS`, `COLOR`), écarts marquants, façons de gagner et de perdre, types de parties |
+| `POST /critical/scan?games=20` | Lance la recherche des séquences critiques dans les N parties les plus récentes |
+| `GET /critical?timeClass=…` | État de la recherche (`requestedGames`, `gamesTotal`, `gamesDone`, `found`, `stale`) et exercices trouvés, chacun avec sa séquence complète (positions, coups, évaluations, meilleurs coups) |
 | `POST /brilliants/scan` | Lance la recherche des coups brillants en arrière-plan (ou renvoie son état si elle tourne / est à jour) |
 | `GET /brilliants?timeClass=…` | État de la recherche (`state`, `candidates`, `evaluated`, `found`, `stale`) et coups brillants trouvés, avec position (`fen`), coup (`san` + `uci`) et prise offerte (`captureUci`) |
 | `GET /deviations?timeClass=…` | Sorties de théorie par famille et couleur, de la plus fréquente à la moins fréquente (sans moteur) |
@@ -761,6 +965,24 @@ jugement de Stockfish et des boutons « Voir la partie sur Chess.com ». On peut
 coup avant de décider d'ouvrir la partie. L'échiquier est dessiné en SVG dans la page, sans
 librairie : les pièces sont les caractères Unicode ♚♛♜♝♞♟, et les flèches s'appuient sur les champs
 `uci` / `theoryUci` (cases de départ et d'arrivée, ex. `f8b4`) envoyés par l'API.
+
+L'onglet **« Statistiques »** présente, d'après tes parties et sans moteur : les écarts marquants
+rédigés en phrases (« La nuit, tu fais 6,6 points de mieux que ce que l'Elo prévoyait »), des
+**donuts** (résultats, façons de perdre, façons de gagner, cadences, types de parties), des
+**barres divergentes** d'écart à l'Elo (par heure, jour, rang dans la session et partie
+précédente), des tableaux (rang dans la session, tilt, adversaire,
+longueur, cadence, couleur), et les types de parties
+du k-means avec leurs traits distinctifs, leur score et la qualité du regroupement.
+
+L'onglet **« Séquences critiques »** propose de choisir le nombre de parties récentes (10 à 100), lance la
+recherche, affiche sa progression puis la liste paginée des séquences (coups, évaluation et
+chances de gain avant et après, coup fautif, ouverture, adversaire, résultat). Au-dessus, un
+**lecteur d'exercice** rejoue la séquence sélectionnée demi-coup par demi-coup sur l'échiquier :
+en **mode exercice**, tes coups restent cachés (« ? ») jusqu'au clic sur **Révéler**, puis ton
+coup apparaît en flèche rouge et celui de Stockfish en flèche verte ; les réponses adverses sont en
+flèche grise. Le même lecteur apparaît dans l'**analyse d'une partie** (panneau « Séquences
+critiques de la partie », pour les deux camps). La réponse de `POST /api/analysis` contient
+donc aussi `criticalSequences`.
 
 L'onglet **« Coups brillants »** lance la recherche, affiche une barre de progression (mise à
 jour toutes les 2 s), un résumé (nombre par couleur, part des parties gagnées ensuite, ouvertures
@@ -825,6 +1047,11 @@ performants, l'augmenter peut aider.
 | `StockfishPropertiesTest` | Validation de la configuration | Non |
 | `StockfishEngineTest` | Erreur claire si l'exécutable est absent ; **avec le vrai moteur** : mat en 1 trouvé, position de départ équilibrée | Seulement 2 tests (ignorés si `STOCKFISH_PATH` n'est pas défini) |
 | `ChessalizerApplicationTests` | Le contexte Spring démarre | Non |
+| `WinProbabilityTest`, `CriticalSequenceTest`, `CriticalSequenceFinderTest` | Formule de Lichess, symétrie, bornes de la règle (−0,5 / −1 / 25 points), glissade sur plusieurs coups, partie déjà perdue, plusieurs séquences, coups théoriques, les deux camps | Non |
+| `CriticalSequenceScannerTest` | Recherche en arrière-plan : gaffe trouvée hors théorie, parties les plus récentes seulement, cache, échec du moteur | Non (faux moteur) |
+| `GameStatisticsTest`, `KMeansTest`, `GameClustererTest` | Formule Elo, bornes des groupes (heures 5/6, 21/22 ; Elo ±50/150 ; 40/100 demi-coups), écart marquant détecté, petits groupes ignorés, k-means sur nuages évidents, reproductibilité, silhouette, regroupement indépendant du résultat | Non |
+| `GameFactsExtractorTest` | Conversion UTC → Paris (été/hiver, passage de minuit), sessions (30 min pile / 31 min), séries de défaites, horloges, terminaisons | Non |
+| `ArchitectureTest` (ArchUnit) | Les 6 règles de l'architecture hexagonale (voir [section 3](#règles-vérifiées-par-architecturetest-archunit)) | Non |
 
 Lancement : `.\mvnw test`, après avoir défini `STOCKFISH_PATH` pour exécuter aussi les tests
 du vrai moteur.
@@ -857,6 +1084,12 @@ du vrai moteur.
   sont simplement plus profonds que la base. Le bilan par ouverture compte toutes les sorties ;
   c'est la colonne « Jugement » du détail qui distingue les vraies erreurs.
 - **Seuls les 20 coups de sortie les plus fréquents** d'une ouverture sont jugés par Stockfish.
+- **Statistiques générales** : les écarts sont jugés par rapport à l'Elo du moment de la partie ;
+  le temps restant et la longueur, utilisés par le k-means, sont connus en fin de partie et donc en
+  partie liés au résultat. Le fuseau horaire est le même pour toutes les parties (pas de voyages).
+- **Séquences critiques** : environ 40 s par partie à la première recherche, car chaque position
+  est évaluée. Seul le **premier** coup fautif d'une chute est retenu ; une chute lente faite de
+  petites imprécisions (moins de 10 points chacune) n'est pas considérée comme critique.
 - **Coups brillants** : la recherche sur toutes les parties est longue la première fois (environ
   1 h 20 pour 5 000 parties sur un portable). Les sacrifices qui laissent une **autre** pièce en
   prise ne sont pas détectés. La liste des brillants trouvés est en mémoire : après un

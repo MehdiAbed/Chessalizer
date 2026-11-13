@@ -1,5 +1,7 @@
 package fr.mehdi.chessalizer.application;
 
+import fr.mehdi.chessalizer.domain.service.DeviationFinder;
+
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.Deviation;
 import fr.mehdi.chessalizer.domain.model.DeviationGroup;

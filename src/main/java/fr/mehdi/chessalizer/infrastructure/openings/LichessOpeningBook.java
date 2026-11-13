@@ -3,7 +3,7 @@ package fr.mehdi.chessalizer.infrastructure.openings;
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.move.Move;
 import com.github.bhlangonijr.chesslib.move.MoveList;
-import fr.mehdi.chessalizer.application.PgnParser;
+import fr.mehdi.chessalizer.domain.service.PgnParser;
 import fr.mehdi.chessalizer.domain.model.Opening;
 import fr.mehdi.chessalizer.domain.port.OpeningBook;
 import org.slf4j.Logger;

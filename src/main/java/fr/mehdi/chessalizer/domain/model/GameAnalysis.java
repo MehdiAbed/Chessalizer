@@ -7,13 +7,27 @@ import java.util.Optional;
 /**
  * Résultat de l'analyse d'une partie.
  *
- * @param opening ouverture reconnue (la plus profonde position nommée atteinte en théorie), ou null
- * @param moves   les coups analysés, dans l'ordre
+ * @param opening           ouverture reconnue (la plus profonde position nommée atteinte en théorie), ou null
+ * @param moves             les coups analysés, dans l'ordre
+ * @param criticalSequences les séquences critiques des deux camps, dans l'ordre de la partie
+ * @param reviews           pour chaque coup (même ordre que {@code moves}) : position, coup UCI, meilleur coup
+ * @param finalFen          position après le dernier coup (null si inconnue)
  */
-public record GameAnalysis(Opening opening, List<AnalyzedMove> moves) {
+public record GameAnalysis(Opening opening, List<AnalyzedMove> moves, List<CriticalSequence> criticalSequences,
+                           List<PlyReview> reviews, String finalFen) {
 
     public GameAnalysis {
         moves = List.copyOf(Objects.requireNonNull(moves, "moves"));
+        criticalSequences = List.copyOf(Objects.requireNonNull(criticalSequences, "criticalSequences"));
+        reviews = List.copyOf(Objects.requireNonNull(reviews, "reviews"));
+        if (!reviews.isEmpty() && reviews.size() != moves.size()) {
+            throw new IllegalArgumentException("one review per move expected");
+        }
+    }
+
+    /** Sans séquences critiques ni données de revue. */
+    public GameAnalysis(Opening opening, List<AnalyzedMove> moves) {
+        this(opening, moves, List.of(), List.of(), null);
     }
 
     public Optional<Opening> findOpening() {

@@ -1,5 +1,11 @@
 package fr.mehdi.chessalizer.application;
 
+import fr.mehdi.chessalizer.domain.service.PgnParser;
+
+import fr.mehdi.chessalizer.domain.service.OpeningStatsCalculator;
+
+import fr.mehdi.chessalizer.domain.service.OpeningClassifier;
+
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.GameOutcome;
 import fr.mehdi.chessalizer.domain.model.ImportedGame;
@@ -7,6 +13,7 @@ import fr.mehdi.chessalizer.domain.model.OpeningStats;
 import fr.mehdi.chessalizer.domain.model.TimeClass;
 import fr.mehdi.chessalizer.domain.model.Username;
 import fr.mehdi.chessalizer.domain.port.GameSource;
+import fr.mehdi.chessalizer.domain.port.GameSourceUnavailableException;
 import fr.mehdi.chessalizer.domain.port.GameStore;
 import org.springframework.stereotype.Service;
 
@@ -86,6 +93,23 @@ public class GameLibrary {
         cache.remove(player);
         PlayerGames games = games(player);
         return new ImportReport(available.size(), downloaded, games.games().size(), games.skipped());
+    }
+
+    /**
+     * La partie la plus récente du joueur. Avec {@code refresh}, l'import est d'abord rafraîchi (seuls le
+     * dernier mois stocké et les plus récents sont retéléchargés) pour avoir la partie qui vient de finir ;
+     * si la source est injoignable, on se contente des parties déjà stockées.
+     */
+    public Optional<ImportedGame> latestGame(Username player, boolean refresh) {
+        Objects.requireNonNull(player, "player");
+        if (refresh) {
+            try {
+                importGames(player);
+            } catch (GameSourceUnavailableException e) {
+                // pas de réseau : on garde les parties déjà importées
+            }
+        }
+        return filter(player, null, null, null).stream().findFirst();
     }
 
     /** Parties stockées du joueur (lues une fois puis gardées en mémoire jusqu'au prochain import). */

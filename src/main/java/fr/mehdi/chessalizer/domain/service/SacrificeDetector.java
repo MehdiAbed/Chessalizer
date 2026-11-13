@@ -1,4 +1,4 @@
-package fr.mehdi.chessalizer.application;
+package fr.mehdi.chessalizer.domain.service;
 
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.Piece;
@@ -68,7 +68,7 @@ public final class SacrificeDetector {
         Board board = before.clone();
         board.doMove(move);
         Move capture = cheapestCapture(board, move.getTo());
-        return capture == null ? null : DeviationFinder.toUci(capture);
+        return capture == null ? null : Moves.uci(capture);
     }
 
     /** Bilan matériel net de l'échange commencé par {@code move}, pour le camp qui le joue. */

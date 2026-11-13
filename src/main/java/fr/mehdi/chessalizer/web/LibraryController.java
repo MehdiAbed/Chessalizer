@@ -1,6 +1,8 @@
 package fr.mehdi.chessalizer.web;
 
 import fr.mehdi.chessalizer.application.BrilliantScanner;
+import fr.mehdi.chessalizer.application.CriticalSequenceScanner;
+import fr.mehdi.chessalizer.domain.model.CriticalExercise;
 import fr.mehdi.chessalizer.application.DeviationAnalyzer;
 import fr.mehdi.chessalizer.domain.model.BrilliantMove;
 import fr.mehdi.chessalizer.application.GameLibrary;
@@ -14,7 +16,7 @@ import fr.mehdi.chessalizer.domain.model.OpeningStats;
 import fr.mehdi.chessalizer.domain.model.TimeClass;
 import fr.mehdi.chessalizer.domain.model.Username;
 import fr.mehdi.chessalizer.domain.port.PlayerNotFoundException;
-import fr.mehdi.chessalizer.infrastructure.chesscom.ChessComException;
+import fr.mehdi.chessalizer.domain.port.GameSourceUnavailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -37,11 +39,42 @@ public class LibraryController {
     private final GameLibrary library;
     private final DeviationAnalyzer deviations;
     private final BrilliantScanner brilliants;
+    private final CriticalSequenceScanner critical;
 
-    public LibraryController(GameLibrary library, DeviationAnalyzer deviations, BrilliantScanner brilliants) {
+    public LibraryController(GameLibrary library, DeviationAnalyzer deviations, BrilliantScanner brilliants,
+                             CriticalSequenceScanner critical) {
         this.library = library;
         this.deviations = deviations;
         this.brilliants = brilliants;
+        this.critical = critical;
+    }
+
+    /**
+     * La dernière partie jouée (accès rapide), après un rafraîchissement de l'import.
+     * Le client l'envoie ensuite à {@code POST /api/analysis} pour la revue coup par coup.
+     */
+    @PostMapping("/last-game")
+    public org.springframework.http.ResponseEntity<GameResponse> lastGame(@PathVariable String username,
+                                                                         @RequestParam(defaultValue = "true") boolean refresh) {
+        return library.latestGame(Username.of(username), refresh)
+                .map(g -> org.springframework.http.ResponseEntity.ok(GameResponse.from(g)))
+                .orElse(org.springframework.http.ResponseEntity.notFound().build());
+    }
+
+    /** Lance la recherche des séquences critiques dans les {@code games} parties les plus récentes. */
+    @PostMapping("/critical/scan")
+    public CriticalSequenceScanner.Status scanCritical(@PathVariable String username,
+                                                       @RequestParam(defaultValue = "20") int games) {
+        return critical.start(Username.of(username), games);
+    }
+
+    /** État de la recherche et séquences critiques trouvées, de la partie la plus récente à la plus ancienne. */
+    @GetMapping("/critical")
+    public CriticalResponse criticalSequences(@PathVariable String username,
+                                              @RequestParam(required = false) String timeClass) {
+        Username player = Username.of(username);
+        return new CriticalResponse(critical.status(player),
+                critical.results(player, parseTimeClass(timeClass)).stream().map(ExerciseResponse::from).toList());
     }
 
     /** Lance (ou relance si de nouvelles parties ont été importées) la recherche des coups brillants. */
@@ -128,8 +161,8 @@ public class LibraryController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler(ChessComException.class)
-    ProblemDetail chessComUnavailable(ChessComException e) {
+    @ExceptionHandler(GameSourceUnavailableException.class)
+    ProblemDetail chessComUnavailable(GameSourceUnavailableException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, e.getMessage());
     }
 
@@ -157,6 +190,17 @@ public class LibraryController {
             var sc = s.scoreAfterExit();
             return new DeviationSummaryResponse(s.family(), s.color(), s.games(), s.deviations(), s.deviationRate(),
                     s.distinctMoves(), sc.wins(), sc.draws(), sc.losses(), sc.score(), s.averageExitMove());
+        }
+    }
+
+    public record CriticalResponse(CriticalSequenceScanner.Status status, List<ExerciseResponse> exercises) {
+    }
+
+    public record ExerciseResponse(LocalDate date, String opponent, GameOutcome outcome, TimeClass timeClass,
+                                   String family, String link, String pgn, CriticalSequenceResponse sequence) {
+        static ExerciseResponse from(CriticalExercise e) {
+            return new ExerciseResponse(e.date(), e.opponent(), e.outcome(), e.timeClass(), e.family(), e.link(),
+                    e.pgn(), CriticalSequenceResponse.from(e.sequence()));
         }
     }
 

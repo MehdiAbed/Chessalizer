@@ -10,12 +10,19 @@
       --accent: #2f6f4f; --accent-text: #ffffff;
       --book: #8a6d4b; --brilliant: #1f9bb4; --best: #2f8f5b; --good: #6aa84f; --inaccuracy: #d4a017; --mistake: #e07b24; --blunder: #d0392b;
       --white-area: #ffffff; --black-area: #3a3a3c; --grid: #d8d6d0;
+      /* Graphiques : palette catégorielle validée (ordre fixe) et paire divergente bleu / rouge */
+      --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4; --series-6: #6250d6;
+      --series-other: #9c9b95;
+      --better: #2a78d6; --worse: #e34948; --neutral: #9c9b95;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #161618; --panel: #1f1f22; --text: #ececee; --muted: #9a9aa0; --border: #333338;
         --accent: #4fa577; --accent-text: #0e1a13;
         --white-area: #d9d9dc; --black-area: #2a2a2e; --grid: #3a3a40;
+        --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #9085e9;
+        --series-other: #6a6964;
+        --better: #3987e5; --worse: #e66767; --neutral: #6a6964;
       }
     }
     * { box-sizing: border-box; }
@@ -116,9 +123,36 @@
     .board-line { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
     .played { font-family: ui-monospace, Consolas, monospace; font-weight: 600; color: var(--blunder); }
     .played.brilliant-move { color: var(--brilliant); }
+    .insight { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+    .insight.good { border-left: 4px solid var(--better); border-radius: 0 8px 8px 0; }
+    .insight.bad { border-left: 4px solid var(--worse); border-radius: 0 8px 8px 0; }
+    table.mini { font-size: 13px; }
+    table.mini td, table.mini th { padding: 4px 6px; white-space: normal; }
+    .donuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px 16px; }
+    .donut-card h4 { margin: 0 0 8px; font-size: 14px; }
+    .donut-body { display: flex; gap: 12px; align-items: center; }
+    .donut-body svg { width: 132px; flex: 0 0 132px; }
+    .donut-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; flex: 1; min-width: 0; }
+    .donut-legend li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+    .donut-legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: 0 0 10px; }
+    .donut-legend .name { flex: 1; min-width: 0; }
+    .donut-legend .val { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+    .donut-legend .val strong { color: var(--text); }
+    .donut-body path:hover, .donut-body circle.slice:hover { opacity: .8; }
+    .two-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 20px; }
+    .clusters { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .cluster-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
     .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
     .button-link { display: inline-block; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-decoration: none; font-size: 14px; }
     .button-link:hover { border-color: var(--muted); }
+    .seq-chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .viewer-nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
+    .viewer-question { font-weight: 600; margin: 8px 0; }
+    .viewer-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+    .viewer-steps span { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); }
+    .viewer-steps span.mine { border-color: var(--accent); }
+    .viewer-steps span.current { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .viewer-steps span.hidden-move { color: var(--muted); }
   </style>
 </head>
 <body>
@@ -150,6 +184,68 @@
       <button role="tab" class="tab active" data-view="openings-view" aria-selected="true">Bilan par ouverture</button>
       <button role="tab" class="tab" data-view="exits-view" aria-selected="false">Sorties de théorie</button>
       <button role="tab" class="tab" data-view="brilliants-view" aria-selected="false">Coups brillants</button>
+      <button role="tab" class="tab" data-view="critical-view" aria-selected="false">Séquences critiques</button>
+      <button role="tab" class="tab" data-view="stats-view" aria-selected="false">Statistiques</button>
+    </div>
+
+    <div id="stats-view" style="display:none">
+      <section class="panel">
+        <h3 style="margin:0 0 4px;font-size:15px">Tes statistiques de jeu</h3>
+        <p class="hint" style="margin:0 0 6px" id="stats-intro"></p>
+        <p class="hint" style="margin:0">Chaque groupe est comparé à <strong>ce que ton Elo et celui de tes adversaires laissaient prévoir</strong> : « +3 points » veut dire 3 points de score de plus que prévu sur 100. Seuls les écarts sur au moins 30 parties et très peu probables par hasard (|t| ≥ 2,5) sont mis en avant.</p>
+        <div class="lib-error" id="stats-error"></div>
+      </section>
+      <section class="panel" id="stats-insights"></section>
+      <section class="panel">
+        <h3 style="margin:0 0 10px;font-size:15px">Tes parties en un coup d'œil</h3>
+        <div class="donuts" id="stats-donuts"></div>
+      </section>
+      <section class="panel">
+        <h3 style="margin:0 0 8px;font-size:15px">Selon l'heure (barres : écart à l'Elo ; dessous : nombre de parties)</h3>
+        <div id="stats-hours"></div>
+        <h3 style="margin:16px 0 8px;font-size:15px">Selon le jour</h3>
+        <div id="stats-weekdays"></div>
+        <div class="two-charts">
+          <div><h3 style="margin:16px 0 8px;font-size:15px">Selon le rang dans la session</h3><div id="stats-session-bars"></div></div>
+          <div><h3 style="margin:16px 0 8px;font-size:15px">Selon la partie précédente (tilt)</h3><div id="stats-streak-bars"></div></div>
+        </div>
+        <p class="hint" style="margin:10px 0 0"><span class="legend-dot" style="background:var(--better)"></span>mieux que prévu par l'Elo
+          <span class="legend-dot" style="background:var(--worse);margin-left:12px"></span>moins bien que prévu
+          (couleur pleine : écart significatif ; gris : écart qui peut être dû au hasard ; pointillés : moins de 30 parties, pas fiable). Survole une barre pour le détail.</p>
+      </section>
+      <section class="panel summary" id="stats-tables"></section>
+      <section class="panel" id="stats-terminations"></section>
+      <section class="panel" id="stats-clusters"></section>
+    </div>
+
+    <div id="critical-view" style="display:none">
+      <section class="panel">
+        <h3 style="margin:0 0 4px;font-size:15px">Tes séquences critiques</h3>
+        <p class="hint" style="margin:0 0 8px">Les quelques coups (4 des tiens au plus) qui te font passer d'une position <strong>égale ou meilleure</strong> à un <strong>vrai avantage pour l'adversaire</strong>. Les pertes dans une partie déjà perdue ne comptent pas. Chaque séquence se rejoue comme un exercice : trouve le bon coup avant de révéler.</p>
+        <div class="row" style="margin-top:0">
+          <label class="status" for="critical-games">Parties récentes à analyser</label>
+          <select id="critical-games">
+            <option value="10">10 (~7 min)</option>
+            <option value="20" selected>20 (~15 min)</option>
+            <option value="50">50 (~35 min)</option>
+            <option value="100">100 (~70 min)</option>
+          </select>
+          <button class="primary" id="critical-scan">Chercher</button>
+          <span class="status" id="critical-status"></span>
+        </div>
+        <div class="wdl" id="critical-progress" style="width:100%;height:8px;margin-top:10px;display:none"><span class="w" style="width:0%"></span></div>
+        <div class="lib-error" id="critical-error"></div>
+      </section>
+      <section class="panel table-wrap" id="critical-list" style="display:none">
+        <div id="critical-viewer"></div>
+        <table>
+          <thead>
+          <tr><th>Date</th><th>Couleur</th><th>Coups</th><th>Évaluation</th><th>Chances de gain</th><th>Erreur</th><th>Ouverture</th><th>Adversaire</th><th>Résultat</th></tr>
+          </thead>
+          <tbody id="critical-rows"></tbody>
+        </table>
+        <div class="row pager" id="critical-pager"></div>
+      </section>
     </div>
 
     <div id="brilliants-view" style="display:none">
@@ -258,6 +354,12 @@
   <div id="results">
     <section class="panel opening" id="opening"></section>
     <section class="panel summary" id="summary"></section>
+    <section class="panel" id="analysis-critical" style="display:none">
+      <h3 style="margin:0 0 4px;font-size:15px">Séquences critiques de la partie</h3>
+      <p class="hint" style="margin:0 0 8px">Les moments où un camp passe d'une position égale ou meilleure à un vrai avantage adverse. Clique pour les rejouer en exercice.</p>
+      <div class="row" style="margin:0 0 10px" id="analysis-critical-list"></div>
+      <div id="analysis-critical-viewer"></div>
+    </section>
     <section class="panel">
       <h3 style="margin:0 0 8px;font-size:15px">Évaluation (point de vue des Blancs)</h3>
       <div id="chart"></div>
@@ -360,6 +462,7 @@
       <td>${badge(m.classification)}</td></tr>`).join('');
 
     renderChart(moves);
+    renderAnalysisCritical(data.criticalSequences || []);
   }
 
   // ------------------------------------------------------------------ Chess.com
@@ -376,6 +479,8 @@
     loadOpenings();
     invalidateExits();
     if (brilliantsVisible()) { brilliantsPage = 1; loadBrilliants(); }
+    if (criticalVisible()) { criticalPage = 1; loadCritical(); }
+    if (statsVisible()) loadStats();
   });
 
   function libError(msg) {
@@ -541,10 +646,12 @@
       t.classList.toggle('active', t === tab);
       t.setAttribute('aria-selected', t === tab);
     });
-    ['openings-view', 'exits-view', 'brilliants-view'].forEach(id =>
+    ['openings-view', 'exits-view', 'brilliants-view', 'critical-view', 'stats-view'].forEach(id =>
       $(id).style.display = tab.dataset.view === id ? 'block' : 'none');
     if (tab.dataset.view === 'exits-view' && exits === null) loadExits();
     if (tab.dataset.view === 'brilliants-view') loadBrilliants();
+    if (tab.dataset.view === 'critical-view') loadCritical();
+    if (tab.dataset.view === 'stats-view') loadStats();
   }));
 
   function exitsVisible() { return $('exits-view').style.display !== 'none'; }
@@ -761,6 +868,413 @@
     $('brilliant-board-wrap').style.display = 'grid';
   }
 
+  // ------------------------------------------------------------------ Lecteur de séquence critique
+  /**
+   * Rejoue une séquence demi-coup par demi-coup sur l'échiquier.
+   * En mode exercice, les coups du camp étudié sont cachés jusqu'au clic sur « Révéler ».
+   * options : { meta: texte d'en-tête, link: lien Chess.com, pgn: pour analyser la partie }
+   */
+  function sequenceViewer(container, seq, options = {}) {
+    let index = 0;
+    let exercise = true;
+    const revealed = new Set();
+    const flipped = seq.color === 'BLACK';
+    const last = seq.steps.length - 1;
+
+    function hidden(i) { return seq.steps[i].mine && exercise && !revealed.has(i); }
+
+    function stepText(step, i) {
+      if (!step.mine) {
+        return `<p style="margin:8px 0">Réponse adverse : <strong>${esc(step.moveNumber)} ${esc(step.san)}</strong> (flèche grise).</p>`;
+      }
+      if (hidden(i)) {
+        return `<p class="viewer-question">${esc(step.moveNumber)} Trait aux ${COLORS[step.color]} : quel coup jouerais-tu ?</p>
+          <p class="status" style="margin:0">Position : ${fmt(step.cpBefore)}. Cherche, puis clique sur Révéler.</p>`;
+      }
+      const same = step.bestUci && step.bestUci === step.uci;
+      const best = !step.bestSan ? '' : same
+        ? ' <strong>C\'était le meilleur coup.</strong>'
+        : ` Stockfish proposait <strong class="played" style="color:var(--best)">${esc(step.bestSan)}</strong> (flèche verte).`;
+      return `<p style="margin:8px 0">Coup joué : <span class="played">${esc(step.moveNumber)} ${esc(step.san)}</span>
+          ${badge(step.classification)} <span class="status">${fmt(step.cpBefore)} → ${fmt(step.cpAfter)}</span>.${best}</p>
+        ${i === last ? '<p class="status" style="margin:0">C\'est le coup qui fait basculer la partie.</p>' : ''}`;
+    }
+
+    function draw() {
+      const step = seq.steps[index];
+      const arrows = [];
+      if (!step.mine) arrows.push({ uci: step.uci, kind: 'opponent' });
+      else if (!hidden(index)) {
+        if (step.bestUci && step.bestUci !== step.uci) arrows.push({ uci: step.bestUci, kind: 'theory' });
+        arrows.push({ uci: step.uci, kind: step.bestUci === step.uci ? 'theory' : 'played' });
+      }
+      container.innerHTML = `
+        <div class="board-wrap" style="display:grid">
+          <div>${boardSvg(step.fen, flipped, arrows)}</div>
+          <div>
+            ${options.meta ? `<div class="status">${options.meta}</div>` : ''}
+            <p style="margin:6px 0">${COLORS[seq.color]} : de <strong>${fmt(seq.cpStart)}</strong> (${seq.winBefore} % de chances de gain)
+              à <strong>${fmt(seq.cpEnd)}</strong> (${seq.winAfter} %), en ${seq.playerMoves} coup${seq.playerMoves > 1 ? 's' : ''}, de ${esc(seq.fromMove)} à ${esc(seq.toMove)}</p>
+            <div class="viewer-steps">${seq.steps.map((s, i) => `<span class="${s.mine ? 'mine' : ''} ${i === index ? 'current' : ''} ${hidden(i) ? 'hidden-move' : ''}">${esc(s.moveNumber)} ${hidden(i) ? '?' : esc(s.san)}</span>`).join('')}</div>
+            ${stepText(step, index)}
+            <div class="viewer-nav">
+              <button data-act="prev" ${index === 0 ? 'disabled' : ''}>◀ Précédent</button>
+              ${hidden(index) ? '<button class="primary" data-act="reveal">Révéler</button>' : ''}
+              <button data-act="next" ${index === last ? 'disabled' : ''}>Suivant ▶</button>
+              <label class="status"><input type="checkbox" data-act="mode" ${exercise ? 'checked' : ''}> mode exercice</label>
+            </div>
+            <div class="row" style="margin:0">
+              ${options.link ? `<a class="button-link" href="${esc(options.link)}" target="_blank" rel="noopener">Voir la partie sur Chess.com</a>` : ''}
+              ${options.pgn ? '<button data-act="analyze">Analyser la partie ici</button>' : ''}
+            </div>
+          </div>
+        </div>`;
+      container.querySelector('[data-act="prev"]').addEventListener('click', () => { index--; draw(); });
+      container.querySelector('[data-act="next"]').addEventListener('click', () => { index++; draw(); });
+      container.querySelector('[data-act="reveal"]')?.addEventListener('click', () => { revealed.add(index); draw(); });
+      container.querySelector('[data-act="mode"]').addEventListener('change', e => { exercise = e.target.checked; draw(); });
+      container.querySelector('[data-act="analyze"]')?.addEventListener('click', () => {
+        $('pgn').value = options.pgn;
+        $('analysis-title').scrollIntoView({ behavior: 'smooth' });
+        analyze();
+      });
+    }
+    draw();
+  }
+
+  function renderAnalysisCritical(sequences) {
+    const panel = $('analysis-critical');
+    panel.style.display = sequences.length ? 'block' : 'none';
+    if (!sequences.length) return;
+    $('analysis-critical-list').innerHTML = sequences.map((s, i) =>
+      `<button class="seq-chip" data-seq="${i}">${COLORS[s.color]} ${esc(s.fromMove)}–${esc(s.toMove)} · ${fmt(s.cpStart)} → ${fmt(s.cpEnd)}</button>`).join('');
+    const chips = [...$('analysis-critical-list').querySelectorAll('button')];
+    const select = i => {
+      chips.forEach(c => c.classList.toggle('active', Number(c.dataset.seq) === i));
+      sequenceViewer($('analysis-critical-viewer'), sequences[i]);
+    };
+    chips.forEach(c => c.addEventListener('click', () => select(Number(c.dataset.seq))));
+    select(0);
+  }
+
+  // ------------------------------------------------------------------ Onglet séquences critiques
+  let criticalExercises = [];
+  let criticalPage = 1;
+  let criticalTimer = null;
+  let selectedCritical = null;
+
+  function criticalVisible() { return $('critical-view').style.display !== 'none'; }
+  function criticalKey(e) { return `${e.link}|${e.sequence.fromMove}|${e.sequence.color}`; }
+
+  $('critical-scan').addEventListener('click', async () => {
+    $('critical-error').style.display = 'none';
+    try {
+      await api(`/api/players/${encodeURIComponent(currentPlayer)}/critical/scan?games=${$('critical-games').value}`, { method: 'POST' });
+      loadCritical();
+    } catch (e) {
+      $('critical-error').textContent = e.message;
+      $('critical-error').style.display = 'block';
+    }
+  });
+
+  async function loadCritical() {
+    clearTimeout(criticalTimer);
+    if (!currentPlayer) return;
+    try {
+      const params = timeClassParam();
+      const data = await api(`/api/players/${encodeURIComponent(currentPlayer)}/critical${params ? '?' + params : ''}`);
+      renderCriticalStatus(data.status);
+      const changed = data.exercises.length !== criticalExercises.length;
+      criticalExercises = data.exercises;
+      if (changed || data.status.state !== 'RUNNING') renderCritical();
+      if (data.status.state === 'RUNNING' && criticalVisible()) criticalTimer = setTimeout(loadCritical, 2500);
+    } catch (e) {
+      $('critical-error').textContent = e.message;
+      $('critical-error').style.display = 'block';
+    }
+  }
+
+  function renderCriticalStatus(s) {
+    const button = $('critical-scan');
+    const bar = $('critical-progress');
+    bar.style.display = 'none';
+    $('critical-error').style.display = s.error ? 'block' : 'none';
+    if (s.error) $('critical-error').textContent = 'La recherche a échoué : ' + s.error;
+    if (s.requestedGames) $('critical-games').value = String(s.requestedGames);
+    switch (s.state) {
+      case 'NOT_STARTED':
+        button.disabled = false;
+        $('critical-status').textContent = 'Stockfish évalue chaque position : environ 40 s par partie la première fois, instantané ensuite (cache).';
+        break;
+      case 'RUNNING':
+        button.disabled = true;
+        $('critical-status').textContent = `${s.gamesDone} / ${s.gamesTotal} parties analysées — ${s.found} séquence${s.found > 1 ? 's' : ''} pour l'instant`;
+        if (s.gamesTotal) {
+          bar.style.display = 'flex';
+          bar.firstElementChild.style.width = (100 * s.gamesDone / s.gamesTotal).toFixed(1) + '%';
+        }
+        break;
+      default:
+        button.disabled = false;
+        $('critical-status').textContent = s.state === 'DONE'
+          ? `${s.found} séquence${s.found > 1 ? 's' : ''} critique${s.found > 1 ? 's' : ''} dans tes ${s.gamesTotal} dernières parties.${s.stale ? ' De nouvelles parties ont été importées : relance pour les inclure.' : ''}`
+          : '';
+    }
+  }
+
+  function renderCritical() {
+    const show = criticalExercises.length > 0;
+    $('critical-list').style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const pages = Math.ceil(criticalExercises.length / PAGE_SIZE);
+    criticalPage = Math.min(Math.max(1, criticalPage), pages);
+    const start = (criticalPage - 1) * PAGE_SIZE;
+    const visible = criticalExercises.slice(start, start + PAGE_SIZE);
+    $('critical-rows').innerHTML = visible.map((e, i) => {
+      const s = e.sequence;
+      return `<tr class="clickable" data-index="${i}" title="Rejouer la séquence">
+        <td>${e.date || '?'}</td>
+        <td>${COLORS[s.color]}</td>
+        <td class="san-cell">${esc(s.fromMove)} → ${esc(s.toMove)}</td>
+        <td>${fmt(s.cpStart)} → ${fmt(s.cpEnd)}</td>
+        <td>${s.winBefore} % → ${s.winAfter} %</td>
+        <td><span class="san-cell">${esc(s.errorSan)}</span> ${badge(s.errorClassification)}</td>
+        <td>${esc(e.family)}</td>
+        <td>${esc(e.opponent)}</td>
+        <td><span class="badge ${e.outcome}">${OUTCOMES[e.outcome]}</span></td>
+      </tr>`;
+    }).join('');
+    const rows = [...$('critical-rows').querySelectorAll('tr.clickable')];
+    const select = (i, keepViewer = false) => {
+      rows.forEach(r => r.classList.toggle('selected', Number(r.dataset.index) === i));
+      const e = visible[i];
+      if (keepViewer && criticalKey(e) === selectedCritical && $('critical-viewer').childElementCount) return;
+      selectedCritical = criticalKey(e);
+      sequenceViewer($('critical-viewer'), e.sequence, {
+        meta: `${esc(e.family)} · ${e.date || '?'} · contre ${esc(e.opponent)} <span class="badge ${e.outcome}">${OUTCOMES[e.outcome]}</span>`,
+        link: e.link, pgn: e.pgn
+      });
+    };
+    rows.forEach(r => r.addEventListener('click', () => select(Number(r.dataset.index))));
+    const kept = visible.findIndex(e => criticalKey(e) === selectedCritical);
+    select(kept >= 0 ? kept : 0, kept >= 0);   // même exercice : on ne réinitialise pas le lecteur
+    renderPager($('critical-pager'), pages, criticalExercises.length, start, visible.length, criticalPage,
+      p => { criticalPage = p; renderCritical(); });
+  }
+
+  // ------------------------------------------------------------------ Statistiques générales
+  const STAT_LABELS = {
+    DAYPART: { NIGHT: 'la nuit (0 h – 6 h)', MORNING: 'le matin (6 h – 12 h)', AFTERNOON: 'l\'après-midi (12 h – 18 h)', EVENING: 'en soirée (18 h – 22 h)', LATE: 'tard le soir (22 h – minuit)' },
+    WEEKDAY: { MONDAY: 'le lundi', TUESDAY: 'le mardi', WEDNESDAY: 'le mercredi', THURSDAY: 'le jeudi', FRIDAY: 'le vendredi', SATURDAY: 'le samedi', SUNDAY: 'le dimanche' },
+    WEEKEND: { WEEKEND: 'le week-end', WEEKDAYS: 'en semaine' },
+    SESSION: { '1': 'en 1re partie de session', '2': 'en 2e partie de session', '3': 'en 3e partie de session', '4-5': 'en 4e ou 5e partie de session', '6+': 'à partir de la 6e partie de session' },
+    STREAK: { FIRST: 'en début de session', AFTER_WIN: 'juste après une victoire', AFTER_DRAW: 'juste après une nulle', AFTER_1_LOSS: 'juste après une défaite', AFTER_2_LOSSES: 'après 2 défaites d\'affilée', AFTER_3_LOSSES: 'après 3 défaites d\'affilée ou plus' },
+    LENGTH: { SHORT: 'dans les parties courtes (moins de 20 coups)', MEDIUM: 'dans les parties moyennes (20 à 50 coups)', LONG: 'dans les parties longues (plus de 50 coups)' },
+    TIME_CLASS: { BULLET: 'en bullet', BLITZ: 'en blitz', RAPID: 'en rapide', DAILY: 'en daily', UNKNOWN: 'en cadence inconnue' },
+    COLOR: { WHITE: 'avec les Blancs', BLACK: 'avec les Noirs' },
+    ELO_GAP: { MUCH_WEAKER: 'contre beaucoup plus faible (−150 Elo et moins)', WEAKER: 'contre plus faible (−150 à −50)', EQUAL: 'contre un adversaire de ton niveau (±50)', STRONGER: 'contre plus fort (+50 à +150)', MUCH_STRONGER: 'contre beaucoup plus fort (+150 et plus)' }
+  };
+  const TABLE_TITLES = { SESSION: 'Selon le rang dans la session', STREAK: 'Selon la partie précédente (tilt)', ELO_GAP: 'Selon l\'adversaire', LENGTH: 'Selon la longueur', TIME_CLASS: 'Selon la cadence', COLOR: 'Selon la couleur' };
+  const TERMINATIONS = { RESIGNATION: 'abandon', CHECKMATE: 'mat', TIMEOUT: 'au temps', ABANDONED: 'déconnexion', AGREEMENT: 'nulle d\'un commun accord', REPETITION: 'répétition', STALEMATE: 'pat', INSUFFICIENT_MATERIAL: 'matériel insuffisant', TIMEOUT_VS_INSUFFICIENT_MATERIAL: 'temps contre matériel insuffisant', FIFTY_MOVES: 'règle des 50 coups', OTHER: 'autre' };
+  const DAY_SHORT = { MONDAY: 'lun', TUESDAY: 'mar', WEDNESDAY: 'mer', THURSDAY: 'jeu', FRIDAY: 'ven', SATURDAY: 'sam', SUNDAY: 'dim' };
+
+  function statsVisible() { return $('stats-view').style.display !== 'none'; }
+  function signed(v) { return v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ','); }
+  function frNumber(n) { return n.toLocaleString('fr-FR'); }
+
+  async function loadStats() {
+    if (!currentPlayer) return;
+    $('stats-error').style.display = 'none';
+    $('stats-intro').textContent = 'Calcul en cours…';
+    try {
+      const params = timeClassParam();
+      const s = await api(`/api/players/${encodeURIComponent(currentPlayer)}/stats${params ? '?' + params : ''}`);
+      renderStats(s);
+    } catch (e) {
+      $('stats-intro').textContent = '';
+      $('stats-error').textContent = e.message;
+      $('stats-error').style.display = 'block';
+    }
+  }
+
+  function renderStats(s) {
+    const o = s.overall;
+    $('stats-intro').innerHTML = `${frNumber(s.games)} parties · score ${pct(o.score)} · score attendu d'après l'Elo ${o.expected == null ? '—' : pct(o.expected)} · heures du fuseau ${esc(s.timezone)}.`;
+
+    // Écarts marquants
+    $('stats-insights').innerHTML = `<h3 style="margin:0 0 8px;font-size:15px">Ce qui ressort de tes parties</h3>` + (s.insights.length
+      ? s.insights.map(i => {
+          const b = i.bucket;
+          const label = STAT_LABELS[i.dimension]?.[b.key] || b.key;
+          const sentence = label.charAt(0).toUpperCase() + label.slice(1);
+          return `<p class="insight ${i.positive ? 'good' : 'bad'}">${i.positive ? '▲' : '▼'} <strong>${esc(sentence)}</strong>, tu fais
+            <strong>${Math.abs(b.residual).toFixed(1).replace('.', ',')} points</strong> ${i.positive ? 'de mieux' : 'de moins'} que ce que l'Elo prévoyait
+            <span class="status">(${frNumber(b.games)} parties, score ${pct(b.score)}, t = ${String(b.tStat).replace('.', ',')})</span></p>`;
+        }).join('')
+      : '<p class="status">Aucun écart assez net pour être mis en avant : tes résultats suivent ce que l\'Elo prévoit, quels que soient l\'heure, le jour ou la session.</p>');
+
+    $('stats-hours').innerHTML = residualBars(s.dimensions.HOUR, b => `${Number(b.key)}h`);
+    $('stats-weekdays').innerHTML = residualBars(s.dimensions.WEEKDAY, b => DAY_SHORT[b.key]);
+
+    // Tableaux
+    $('stats-tables').innerHTML = Object.entries(TABLE_TITLES).filter(([d]) => s.dimensions[d]?.length).map(([d, title]) => `
+      <div><h3>${title}</h3><table class="mini"><thead><tr><th></th><th class="num">Parties</th><th class="num">Score</th><th class="num">Écart</th></tr></thead><tbody>
+      ${s.dimensions[d].filter(b => b.games > 0).map(b => `<tr><td>${esc(STAT_LABELS[d]?.[b.key] || b.key)}</td><td class="num">${frNumber(b.games)}</td>
+        <td class="num">${pct(b.score)}</td><td class="num ${residualClass(b)}">${signed(b.residual)}</td></tr>`).join('')}
+      </tbody></table></div>`).join('');
+
+    $('stats-session-bars').innerHTML = residualBars(s.dimensions.SESSION, b => SESSION_SHORT[b.key] || b.key, 340);
+    $('stats-streak-bars').innerHTML = residualBars(s.dimensions.STREAK, b => STREAK_SHORT[b.key] || b.key, 340);
+
+    // Camemberts (donuts) : un tout partagé en quelques parts, couleur fixe par catégorie
+    const termination = map => Object.entries(map).map(([k, n]) => ({ key: k, label: TERMINATIONS[k] || k, value: n, color: TERMINATION_COLORS[k] }));
+    const cadences = s.dimensions.TIME_CLASS.map(b => ({ key: b.key, label: TIME_CLASSES[b.key] || b.key, value: b.games, color: TIME_CLASS_COLORS[b.key] }));
+    const donuts = [
+      donut('Tes résultats', [
+        { key: 'WIN', label: 'gains', value: o.wins, color: 'var(--better)' },
+        { key: 'DRAW', label: 'nulles', value: o.draws, color: 'var(--neutral)' },
+        { key: 'LOSS', label: 'défaites', value: o.losses, color: 'var(--worse)' }
+      ], 'parties', false),
+      donut('Comment tu perds', termination(s.lossesBy), 'défaites'),
+      donut('Comment tu gagnes', termination(s.winsBy), 'victoires'),
+      donut('Tes cadences', cadences, 'parties')
+    ];
+    if (s.clustering.k) {
+      donuts.push(donut('Tes types de parties', s.clustering.clusters.map(c => ({
+        key: 'TYPE_' + c.id, label: `type ${c.id}`, value: c.games, color: `var(--series-${Math.min(c.id, 6)})`
+      })), 'parties', false));
+    }
+    $('stats-donuts').innerHTML = donuts.join('');
+    $('stats-terminations').style.display = 'none';
+
+    renderClusters(s.clustering, s.games);
+  }
+
+  const SESSION_SHORT = { '1': '1re', '2': '2e', '3': '3e', '4-5': '4e-5e', '6+': '6e+' };
+  const STREAK_SHORT = { FIRST: 'début', AFTER_WIN: 'après V', AFTER_DRAW: 'après N', AFTER_1_LOSS: 'après 1 D', AFTER_2_LOSSES: 'après 2 D', AFTER_3_LOSSES: 'après 3 D+' };
+  /** Couleur fixe par catégorie : « au temps » a la même couleur dans tous les graphiques. */
+  const TERMINATION_COLORS = { RESIGNATION: 'var(--series-1)', CHECKMATE: 'var(--series-2)', TIMEOUT: 'var(--series-3)', ABANDONED: 'var(--series-4)' };
+  const TIME_CLASS_COLORS = { BLITZ: 'var(--series-1)', RAPID: 'var(--series-2)', BULLET: 'var(--series-3)', DAILY: 'var(--series-4)' };
+  const MAX_SLICES = 5;
+
+  /**
+   * Donut SVG + légende (nom, pourcentage, nombre). Au-delà de 5 parts, les plus petites sont
+   * regroupées dans « autres » (gris) ; les parts sans couleur attitrée aussi.
+   */
+  function donut(title, parts, unit, foldUncolored = true) {
+    let slices = parts.filter(p => p.value > 0).sort((a, b) => b.value - a.value);
+    const total = slices.reduce((a, p) => a + p.value, 0);
+    if (!total) return `<div class="donut-card"><h4>${esc(title)}</h4><p class="status">Aucune donnée.</p></div>`;
+    const named = slices.filter(p => !foldUncolored || p.color);
+    const kept = named.slice(0, MAX_SLICES);
+    const rest = total - kept.reduce((a, p) => a + p.value, 0);
+    slices = rest > 0 ? [...kept, { key: 'OTHER', label: 'autres', value: rest, color: 'var(--series-other)' }] : kept;
+
+    const R = 60, r = 38, C = 66;
+    const point = (angle, radius) => [C + radius * Math.sin(angle), C - radius * Math.cos(angle)];
+    let angle = 0;
+    const shapes = slices.map(p => {
+      const share = p.value / total;
+      const tip = `${p.label} : ${frNumber(p.value)} ${unit} (${(share * 100).toFixed(1).replace('.', ',')} %)`;
+      if (share >= 0.9999) {
+        return `<circle class="slice" cx="${C}" cy="${C}" r="${(R + r) / 2}" fill="none" stroke="${p.color}" stroke-width="${R - r}"><title>${esc(tip)}</title></circle>`;
+      }
+      const start = angle, end = angle + share * 2 * Math.PI;
+      angle = end;
+      const large = end - start > Math.PI ? 1 : 0;
+      const [x1, y1] = point(start, R), [x2, y2] = point(end, R), [x3, y3] = point(end, r), [x4, y4] = point(start, r);
+      return `<path d="M${x1} ${y1} A${R} ${R} 0 ${large} 1 ${x2} ${y2} L${x3} ${y3} A${r} ${r} 0 ${large} 0 ${x4} ${y4} Z"
+        fill="${p.color}" stroke="var(--panel)" stroke-width="2" stroke-linejoin="round"><title>${esc(tip)}</title></path>`;
+    }).join('');
+    const legend = slices.map(p => `<li title="${esc(p.label)}"><span class="sw" style="background:${p.color}"></span>
+      <span class="name">${esc(p.label)}</span>
+      <span class="val"><strong>${100 * p.value / total < 1 ? '< 1' : Math.round(100 * p.value / total)} %</strong> · ${frNumber(p.value)}</span></li>`).join('');
+    return `<div class="donut-card"><h4>${esc(title)}</h4><div class="donut-body">
+      <svg viewBox="0 0 ${2 * C} ${2 * C}" role="img" aria-label="${esc(title)}">
+        ${shapes}
+        <text x="${C}" y="${C - 2}" text-anchor="middle" font-size="17" font-weight="600" fill="var(--text)">${frNumber(total)}</text>
+        <text x="${C}" y="${C + 15}" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(unit)}</text>
+      </svg><ul class="donut-legend">${legend}</ul></div></div>`;
+  }
+
+  function residualClass(b) {
+    if (b.residual == null || b.tStat == null || b.games < 30) return '';
+    if (Math.abs(b.tStat) < 2) return '';
+    return b.residual > 0 ? 'score-good' : 'score-bad';
+  }
+
+  /** Barres divergentes : au-dessus = mieux que prévu par l'Elo, en dessous = moins bien. */
+  /** Sous ce nombre de parties, la barre est en pointillés et ne compte pas dans l'échelle (même règle que les écarts marquants). */
+  const MIN_BAR_GAMES = 30;
+
+  function residualBars(buckets, label, width = 680) {
+    const W = width, H = 150, mid = 65, maxBar = 55;
+    const reliable = b => b.games >= MIN_BAR_GAMES && b.residual != null;
+    const max = Math.max(5, ...buckets.filter(reliable).map(b => Math.abs(b.residual)));
+    const step = W / buckets.length, bw = Math.max(6, step * 0.7);
+    const bars = buckets.map((b, i) => {
+      const x = i * step + (step - bw) / 2;
+      const few = !reliable(b);
+      const h = b.residual == null ? 0 : Math.min(Math.abs(b.residual) / max, 1) * maxBar;
+      const y = b.residual > 0 ? mid - h : mid;
+      const color = Math.abs(b.tStat) >= 2 ? (b.residual > 0 ? 'var(--better)' : 'var(--worse)') : 'var(--neutral)';
+      const rect = few
+        ? `<rect x="${x + 1}" y="${y}" width="${bw - 2}" height="${h}" fill="none" stroke="var(--neutral)" stroke-width="1.5" stroke-dasharray="3 3" rx="2"/>`
+        : `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(h, 1)}" fill="${color}" rx="2"/>`;
+      return `<g><title>${esc(label(b))} : ${b.games} parties, score ${pct(b.score)}, écart ${signed(b.residual)} points${few ? ' (moins de 30 parties : pas fiable)' : ''}</title>
+        ${rect}
+        <text x="${x + bw / 2}" y="${H - 22}" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(label(b))}</text>
+        <text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--muted)">${b.games}</text></g>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Écart à l'Elo par groupe">
+      <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--grid)"/>
+      <text x="2" y="12" font-size="10" fill="var(--muted)">+${max.toFixed(0)} pts</text>
+      <text x="2" y="${mid + maxBar - 8}" font-size="10" fill="var(--muted)">−${max.toFixed(0)} pts</text>
+      ${bars}</svg>`;
+  }
+
+  /** Une phrase par caractéristique distinctive (|z| ≥ 0,5). */
+  function trait(f) {
+    const high = f.z > 0, v = f.clusterValue;
+    switch (f.feature) {
+      case 'WEEKEND': return high ? 'joués le week-end' : 'joués en semaine';
+      case 'BASE_TIME': return `${high ? 'cadences plus lentes' : 'cadences plus rapides'} (≈ ${v >= 120 ? Math.round(v / 60) + ' h' : Math.round(v) + ' min'})`;
+      case 'LENGTH': return `${high ? 'parties longues' : 'parties courtes'} (≈ ${Math.round(v / 2)} coups)`;
+      case 'SESSION': return high ? `tard dans la session (≈ ${v.toFixed(1).replace('.', ',')}e partie)` : 'en début de session';
+      case 'ELO_GAP': return `${high ? 'contre plus fort' : 'contre plus faible'} (≈ ${v > 0 ? '+' : ''}${Math.round(v)} Elo)`;
+      case 'COLOR': return high ? 'surtout avec les Blancs' : 'surtout avec les Noirs';
+      case 'BOOK': return high ? `longue théorie (≈ ${Math.round(v)} demi-coups)` : 'sortie rapide de la théorie';
+      case 'CLOCK_LEFT': return high ? `fin de partie avec du temps (≈ ${Math.round(v * 100)} % restant)` : `fin de partie à court de temps (≈ ${Math.round(v * 100)} % restant)`;
+      case 'LOSS_STREAK': return high ? 'juste après une ou des défaites' : 'sans défaite juste avant';
+      default: return f.feature;
+    }
+  }
+
+  function renderClusters(c, total) {
+    if (!c.k) {
+      $('stats-clusters').innerHTML = '<h3 style="margin:0 0 8px;font-size:15px">Types de parties</h3><p class="status">Il faut au moins 100 parties pour ce regroupement.</p>';
+      return;
+    }
+    const quality = c.silhouette >= 0.5 ? 'groupes bien séparés' : c.silhouette >= 0.25 ? 'groupes assez distincts'
+      : 'groupes qui se chevauchent : ce sont des tendances plutôt que des catégories nettes';
+    $('stats-clusters').innerHTML = `<h3 style="margin:0 0 4px;font-size:15px">Types de parties (classification non supervisée)</h3>
+      <p class="hint" style="margin:0 0 10px">Un algorithme de k-means a regroupé tes parties d'après l'heure, le jour, la cadence, la longueur, le rang dans la session,
+        l'écart d'Elo, la couleur, la théorie jouée, le temps restant à la fin et les défaites juste avant — <strong>sans connaître le résultat</strong>.
+        On regarde ensuite le score de chaque groupe. ${c.k} groupes · silhouette ${String(c.silhouette).replace('.', ',')} (${quality}).
+        Attention : le temps restant et la longueur sont connus en fin de partie, ils sont donc en partie liés au résultat.</p>
+      <div class="clusters">${c.clusters.map(cl => {
+        const traits = cl.features.filter(f => Math.abs(f.z) >= 0.5).slice(0, 3).map(trait);
+        if (cl.hourConcentration >= 0.5) traits.push(`vers ${Math.round(cl.meanHour) % 24} h`);
+        const b = cl.bucket;
+        return `<div class="cluster-card">
+          <div class="status">Type ${cl.id} · ${Math.round(cl.share * 100)} % de tes parties (${frNumber(cl.games)})</div>
+          <p style="margin:6px 0;font-weight:600">${traits.length ? esc(traits.join(', ')) : 'parties « moyennes », sans trait marqué'}</p>
+          <p style="margin:0">Score ${pct(b.score)} · écart à l'Elo <span class="${residualClass(b)}">${signed(b.residual)} points</span>
+            <span class="status">(t = ${b.tStat == null ? '—' : String(b.tStat).replace('.', ',')})</span></p>
+        </div>`;
+      }).join('')}</div>`;
+  }
+
   function lossBadge(m) {
     if (m.classification == null) return '<span class="status">non évalué</span>';
     return `<span class="badge ${m.classification}">${LABELS[m.classification]}</span>
@@ -825,7 +1339,8 @@
     played:    { color: 'rgba(208,57,43,.9)',  width: 7, tint: 'rgba(208,57,43,.28)', z: 3 },
     theory:    { color: 'rgba(47,143,91,.75)', width: 5, z: 1 },
     brilliant: { color: 'rgba(31,155,180,.95)', width: 7, tint: 'rgba(31,155,180,.3)', z: 3 },
-    capture:   { color: 'rgba(90,90,95,.8)',   width: 5, dash: '7 6', z: 2 }
+    capture:   { color: 'rgba(90,90,95,.8)',   width: 5, dash: '7 6', z: 2 },
+    opponent:  { color: 'rgba(90,90,95,.85)',  width: 6, tint: 'rgba(90,90,95,.2)', z: 2 }
   };
 
   /** "e4" -> {col, row} à l'écran (row 0 = en haut), selon le sens de l'échiquier. */

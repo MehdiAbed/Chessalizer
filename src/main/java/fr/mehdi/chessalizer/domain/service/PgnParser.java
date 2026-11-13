@@ -1,4 +1,4 @@
-package fr.mehdi.chessalizer.application;
+package fr.mehdi.chessalizer.domain.service;
 
 import java.util.Arrays;
 import java.util.List;

@@ -1,5 +1,6 @@
 package fr.mehdi.chessalizer.infrastructure.stockfish;
 
+import fr.mehdi.chessalizer.domain.model.EngineResult;
 import fr.mehdi.chessalizer.domain.model.EngineScore;
 import fr.mehdi.chessalizer.domain.port.ChessEngine;
 import jakarta.annotation.PreDestroy;
@@ -31,7 +32,13 @@ public class StockfishEngine implements ChessEngine, AutoCloseable {
     }
 
     @Override
-    public synchronized EngineScore evaluate(String fen) {
+    public EngineScore evaluate(String fen) {
+        return analyse(fen).score();
+    }
+
+    /** Une seule recherche donne le score (dernière ligne « info … score ») et le meilleur coup (« bestmove »). */
+    @Override
+    public synchronized EngineResult analyse(String fen) {
         if (fen == null || fen.isBlank()) throw new IllegalArgumentException("fen must not be blank");
         try {
             ensureStarted();
@@ -49,7 +56,7 @@ public class StockfishEngine implements ChessEngine, AutoCloseable {
                 throw new EngineException("Stockfish s'est arrêté pendant l'analyse");
             }
             if (last == null) throw new EngineException("Aucun score renvoyé par Stockfish pour " + fen);
-            return last;
+            return new EngineResult(last, UciParser.parseBestMove(line).orElse(null));
         } catch (IOException e) {
             stop();
             throw new UncheckedIOException("Erreur de communication avec Stockfish", e);

@@ -1,5 +1,11 @@
 package fr.mehdi.chessalizer.application;
 
+import fr.mehdi.chessalizer.domain.service.Moves;
+
+import fr.mehdi.chessalizer.domain.service.PgnParser;
+
+import fr.mehdi.chessalizer.domain.service.SacrificeDetector;
+
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.move.Move;
 import com.github.bhlangonijr.chesslib.move.MoveList;
@@ -165,7 +171,7 @@ public class BrilliantScanner {
                     String fenBefore = board.getFen();
                     String captureUci = SacrificeDetector.captureReplyUci(board, move);
                     board.doMove(move);
-                    result.add(new Candidate(game, ply, sans.get(ply - 1), DeviationFinder.toUci(move), captureUci,
+                    result.add(new Candidate(game, ply, sans.get(ply - 1), Moves.uci(move), captureUci,
                             fenBefore, board.getFen(), sacrificed));
                     continue;
                 }

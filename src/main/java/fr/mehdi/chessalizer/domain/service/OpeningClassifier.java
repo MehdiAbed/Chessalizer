@@ -1,11 +1,10 @@
-package fr.mehdi.chessalizer.application;
+package fr.mehdi.chessalizer.domain.service;
 
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.move.Move;
 import com.github.bhlangonijr.chesslib.move.MoveList;
 import fr.mehdi.chessalizer.domain.model.Opening;
 import fr.mehdi.chessalizer.domain.port.OpeningBook;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Objects;
@@ -14,7 +13,6 @@ import java.util.Objects;
  * Reconnaît l'ouverture d'une partie sans moteur : rejoue les premiers coups tant que la position
  * reste dans la base, et garde la position nommée la plus profonde.
  */
-@Component
 public class OpeningClassifier {
 
     private final OpeningBook book;
