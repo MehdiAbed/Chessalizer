@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.OptionalInt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -96,5 +97,45 @@ class FileGameStoreTest {
         assertThrows(NullPointerException.class, () -> store.read(alice, null));
         assertThrows(IllegalArgumentException.class, () -> new GameStorageProperties(" "));
         assertThrows(IllegalArgumentException.class, () -> new GameStorageProperties(null));
+    }
+
+    @Test
+    void importLimitIsAbsentByDefault() {
+        assertTrue(new FileGameStore(dir).importLimit(alice).isEmpty());
+    }
+
+    @Test
+    void importLimitRoundTripAndIsNotAMonth() {
+        var store = new FileGameStore(dir);
+        store.saveImportLimit(alice, 200);
+        assertEquals(OptionalInt.of(200), store.importLimit(alice));
+        assertEquals(OptionalInt.of(200), store.importLimit(Username.of("ALICE")));
+        assertTrue(store.months(alice).isEmpty());
+        assertTrue(store.importLimit(Username.of("bob")).isEmpty());
+
+        store.saveImportLimit(alice, 50);
+        assertEquals(OptionalInt.of(50), store.importLimit(alice));
+    }
+
+    @Test
+    void nullLimitMeansWholeHistoryAndRemovesTheFile() {
+        var store = new FileGameStore(dir);
+        store.saveImportLimit(alice, 100);
+        store.saveImportLimit(alice, null);
+        assertTrue(store.importLimit(alice).isEmpty());
+        assertFalse(Files.exists(dir.resolve("alice").resolve("import-limit.txt")));
+        store.saveImportLimit(Username.of("bob"), null);       // rien à supprimer : pas d'erreur
+    }
+
+    @Test
+    void corruptedOrNonPositiveLimitFileMeansWholeHistory() throws Exception {
+        var store = new FileGameStore(dir);
+        Files.createDirectories(dir.resolve("alice"));
+        Files.writeString(dir.resolve("alice").resolve("import-limit.txt"), "beaucoup");
+        assertTrue(store.importLimit(alice).isEmpty());
+        Files.writeString(dir.resolve("alice").resolve("import-limit.txt"), "0");
+        assertTrue(store.importLimit(alice).isEmpty());
+        Files.writeString(dir.resolve("alice").resolve("import-limit.txt"), " 75\n");
+        assertEquals(OptionalInt.of(75), store.importLimit(alice));
     }
 }

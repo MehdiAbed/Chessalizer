@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  */
 public final class PgnSplitter {
 
-    private static final Pattern HEADER = Pattern.compile("^\\[(\\w+)\\s+\"(.*)\"]$");
+    private static final Pattern HEADER = Pattern.compile("^\\[(\\w+)\\s+\"(.*)\"\\]$");
 
     private PgnSplitter() {
     }
@@ -48,7 +48,7 @@ public final class PgnSplitter {
         final StringBuilder raw = new StringBuilder();
 
         boolean hasMoves() {
-            return !movetext.isEmpty();
+            return movetext.length() > 0;               // StringBuilder.isEmpty() : Java 15, absent des vieux Android
         }
 
         PgnGame build() {

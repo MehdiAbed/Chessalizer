@@ -94,7 +94,7 @@ class GameLibraryTest {
                         + game("alice", "me_player", "1-0", "600", FRENCH));
 
         var report = library.importGames(me);
-        assertEquals(new GameLibrary.ImportReport(1, 1, 2, 0), report);
+        assertEquals(new GameLibrary.ImportReport(1, 1, 2, 0, null), report);
 
         List<ImportedGame> games = library.games(me).games();
         ImportedGame italian = games.get(0);
@@ -136,14 +136,14 @@ class GameLibraryTest {
         source.months.put(YearMonth.of(2023, 11), game("me_player", "a", "1-0", "180", ITALIAN));
         source.months.put(YearMonth.of(2023, 12), game("me_player", "b", "1-0", "180", ITALIAN));
         library.importGames(me);
-        assertEquals(List.of(YearMonth.of(2023, 11), YearMonth.of(2023, 12)), source.downloads);
+        assertEquals(List.of(YearMonth.of(2023, 12), YearMonth.of(2023, 11)), source.downloads);   // du plus récent au plus ancien
 
         source.downloads.clear();
         source.months.put(YearMonth.of(2024, 1), game("me_player", "c", "0-1", "180", FRENCH));
         var report = library.importGames(me);
 
-        assertEquals(List.of(YearMonth.of(2023, 12), YearMonth.of(2024, 1)), source.downloads);
-        assertEquals(new GameLibrary.ImportReport(3, 2, 3, 0), report);
+        assertEquals(List.of(YearMonth.of(2024, 1), YearMonth.of(2023, 12)), source.downloads);
+        assertEquals(new GameLibrary.ImportReport(3, 2, 3, 0, null), report);
     }
 
     @Test
@@ -166,7 +166,7 @@ class GameLibraryTest {
 
     @Test
     void playerWithoutGames() {
-        assertEquals(new GameLibrary.ImportReport(0, 0, 0, 0), library.importGames(me));
+        assertEquals(new GameLibrary.ImportReport(0, 0, 0, 0, null), library.importGames(me));
         assertTrue(library.openingStats(me, null).isEmpty());
     }
 
@@ -220,6 +220,128 @@ class GameLibraryTest {
         assertEquals("?", g.opponent());
         assertNull(g.date());
         assertEquals(TimeClass.UNKNOWN, g.timeClass());
+    }
+
+    // --- import limité aux N dernières parties ---
+
+    /** Partie du joueur contre {@code opponent} jouée à {@code day} (« 2024.01.15 »). */
+    static String gameOn(String opponent, String day) {
+        return game("me_player", opponent, "1-0", "180", ITALIAN).replace("2024.01.15", day);
+    }
+
+    /** 4 mois de 2 parties : oct. (a1 a2) … janv. (d1 d2), la plus récente étant d2. */
+    private void fourMonthsOfTwoGames() {
+        source.months.put(YearMonth.of(2023, 10), gameOn("a1", "2023.10.01") + gameOn("a2", "2023.10.02"));
+        source.months.put(YearMonth.of(2023, 11), gameOn("b1", "2023.11.01") + gameOn("b2", "2023.11.02"));
+        // ordre Chess.com : la plus récente en tête du fichier
+        source.months.put(YearMonth.of(2023, 12), gameOn("c2", "2023.12.02") + gameOn("c1", "2023.12.01"));
+        source.months.put(YearMonth.of(2024, 1), gameOn("d2", "2024.01.02") + gameOn("d1", "2024.01.01"));
+    }
+
+    private List<String> opponentsNewestFirst() {
+        return library.filter(me, null, null, null).stream().map(ImportedGame::opponent).toList();
+    }
+
+    @Test
+    void limitDownloadsOnlyTheMonthsNeededAndKeepsTheLatestGames() {
+        fourMonthsOfTwoGames();
+        var report = library.importGames(me, 3);
+
+        assertEquals(List.of(YearMonth.of(2024, 1), YearMonth.of(2023, 12)), source.downloads);
+        assertEquals(new GameLibrary.ImportReport(4, 2, 3, 0, 3), report);
+        assertEquals(List.of("d2", "d1", "c2"), opponentsNewestFirst());
+        assertEquals(3, library.importLimit(me));
+        // games() reste chronologique
+        assertEquals(List.of("c2", "d1", "d2"), library.games(me).games().stream().map(ImportedGame::opponent).toList());
+    }
+
+    @Test
+    void limitExactlyFillingAMonthStopsThere() {
+        fourMonthsOfTwoGames();
+        library.importGames(me, 2);
+        assertEquals(List.of(YearMonth.of(2024, 1)), source.downloads);
+        assertEquals(List.of("d2", "d1"), opponentsNewestFirst());
+    }
+
+    @Test
+    void limitLargerThanTheHistoryGivesEverything() {
+        fourMonthsOfTwoGames();
+        var report = library.importGames(me, 1000);
+        assertEquals(4, report.downloadedMonths());
+        assertEquals(8, report.games());
+        assertEquals(1000, report.limit());
+    }
+
+    @Test
+    void limitIsRememberedByThePlainImportAndLatestGame() {
+        fourMonthsOfTwoGames();
+        library.importGames(me, 3);
+        source.downloads.clear();
+
+        source.months.put(YearMonth.of(2024, 2), gameOn("e1", "2024.02.01"));
+        var report = library.importGames(me);         // sans limite explicite : celle mémorisée
+
+        assertEquals(3, report.limit());
+        assertEquals(List.of(YearMonth.of(2024, 2), YearMonth.of(2024, 1)), source.downloads);
+        assertEquals(List.of("e1", "d2", "d1"), opponentsNewestFirst());
+        assertEquals("e1", library.latestGame(me, true).orElseThrow().opponent());
+        assertEquals(3, library.games(me).games().size());
+    }
+
+    @Test
+    void lowerLimitAfterAFullImportDownloadsNothingOld() {
+        fourMonthsOfTwoGames();
+        library.importGames(me, null);
+        source.downloads.clear();
+
+        var report = library.importGames(me, 1);
+        assertEquals(List.of(YearMonth.of(2024, 1)), source.downloads);   // seul le dernier mois est rafraîchi
+        assertEquals(1, report.games());
+        assertEquals(List.of("d2"), opponentsNewestFirst());
+    }
+
+    @Test
+    void backToTheWholeHistoryDownloadsTheOlderMonthsAndForgetsTheLimit() {
+        fourMonthsOfTwoGames();
+        library.importGames(me, 3);
+        source.downloads.clear();
+
+        var report = library.importGames(me, null);
+        assertEquals(List.of(YearMonth.of(2024, 1), YearMonth.of(2023, 11), YearMonth.of(2023, 10)), source.downloads);
+        assertEquals(new GameLibrary.ImportReport(4, 3, 8, 0, null), report);
+        assertNull(library.importLimit(me));
+        assertNull(library.importGames(me).limit());
+    }
+
+    @Test
+    void limitCountsOnlyUsableGames() {
+        source.months.put(YearMonth.of(2023, 12), gameOn("old", "2023.12.01"));
+        source.months.put(YearMonth.of(2024, 1), gameOn("new", "2024.01.10")
+                + gameOn("chess960", "2024.01.11").replace("[Event", "[Variant \"Chess960\"]\n[Event")
+                + game("someone", "else", "1-0", "180", ITALIAN));
+        var report = library.importGames(me, 2);
+
+        assertEquals(List.of(YearMonth.of(2024, 1), YearMonth.of(2023, 12)), source.downloads);
+        assertEquals(List.of("new", "old"), opponentsNewestFirst());
+        assertEquals(2, report.skipped());
+    }
+
+    @Test
+    void skippedGamesOutsideTheLimitAreNotCounted() {
+        source.months.put(YearMonth.of(2023, 12), game("someone", "else", "1-0", "180", ITALIAN));
+        source.months.put(YearMonth.of(2024, 1), gameOn("new", "2024.01.10"));
+        library.importGames(me, null);
+        assertEquals(1, library.games(me).skipped());
+        assertEquals(0, library.importGames(me, 1).skipped());
+    }
+
+    @Test
+    void invalidLimitIsRejectedBeforeAnyDownload() {
+        fourMonthsOfTwoGames();
+        assertThrows(IllegalArgumentException.class, () -> library.importGames(me, 0));
+        assertThrows(IllegalArgumentException.class, () -> library.importGames(me, -5));
+        assertTrue(source.downloads.isEmpty());
+        assertNull(library.importLimit(me));
     }
 
     @Test

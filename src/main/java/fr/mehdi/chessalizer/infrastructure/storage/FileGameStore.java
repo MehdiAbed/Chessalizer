@@ -15,18 +15,21 @@ import java.nio.file.StandardCopyOption;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /**
- * Stocke les parties sur disque : {@code <dir>/<pseudo>/<AAAA-MM>.pgn}.
+ * Stocke les parties sur disque : {@code <dir>/<pseudo>/<AAAA-MM>.pgn}, plus {@code import-limit.txt}.
  * Le pseudo est validé par {@link Username}, ce qui empêche toute sortie du dossier.
  */
 @Component
 public class FileGameStore implements GameStore {
 
     private static final String EXTENSION = ".pgn";
+    /** Choix « N dernières parties » du dernier import (absent = tout l'historique). */
+    private static final String LIMIT_FILE = "import-limit.txt";
 
     private final Path root;
 
@@ -87,6 +90,35 @@ public class FileGameStore implements GameStore {
             return Files.readString(file, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException("Lecture impossible : " + file, e);
+        }
+    }
+
+    @Override
+    public OptionalInt importLimit(Username player) {
+        Path file = playerDir(player).resolve(LIMIT_FILE);
+        if (!Files.isRegularFile(file)) return OptionalInt.empty();
+        try {
+            int limit = Integer.parseInt(Files.readString(file, StandardCharsets.UTF_8).trim());
+            return limit > 0 ? OptionalInt.of(limit) : OptionalInt.empty();
+        } catch (NumberFormatException e) {
+            return OptionalInt.empty();          // fichier abîmé : tout l'historique
+        } catch (IOException e) {
+            throw new UncheckedIOException("Lecture impossible : " + file, e);
+        }
+    }
+
+    @Override
+    public void saveImportLimit(Username player, Integer limit) {
+        Path file = playerDir(player).resolve(LIMIT_FILE);
+        try {
+            if (limit == null) {
+                Files.deleteIfExists(file);
+            } else {
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, limit.toString(), StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Écriture impossible : " + file, e);
         }
     }
 

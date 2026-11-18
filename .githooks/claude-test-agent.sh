@@ -32,9 +32,11 @@ claude -p "Écris les tests unitaires du commit $SHA. Couvre tous les cas possib
   --agent unit-test-writer \
   "${MODEL_ARGS[@]}" \
   --permission-mode acceptEdits \
-  --allowedTools "Read" "Glob" "Grep" "Write(src/test/**)" "Edit(src/test/**)" \
+  --allowedTools "Read" "Glob" "Grep" "Edit(src/test/**)" \
                  "Bash(./mvnw:*)" "Bash(git show:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git status:*)" \
-  --disallowedTools "Write(src/main/**)" "Edit(src/main/**)"
+  --disallowedTools "Edit(src/main/**)"
+# Les règles Edit(...) couvrent tous les outils de modification de fichiers (Edit, Write…) :
+# des règles Write(...) seraient ignorées.
 STATUS=$?
 echo "--- agent terminé (code $STATUS)"
 

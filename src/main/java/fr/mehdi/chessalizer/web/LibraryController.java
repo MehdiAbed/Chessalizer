@@ -6,6 +6,7 @@ import fr.mehdi.chessalizer.domain.model.CriticalExercise;
 import fr.mehdi.chessalizer.application.DeviationAnalyzer;
 import fr.mehdi.chessalizer.domain.model.BrilliantMove;
 import fr.mehdi.chessalizer.application.GameLibrary;
+import fr.mehdi.chessalizer.application.RecentGames;
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.DeviationGroup;
 import fr.mehdi.chessalizer.domain.model.DeviationSummary;
@@ -40,13 +41,24 @@ public class LibraryController {
     private final DeviationAnalyzer deviations;
     private final BrilliantScanner brilliants;
     private final CriticalSequenceScanner critical;
+    private final RecentGames recent;
 
     public LibraryController(GameLibrary library, DeviationAnalyzer deviations, BrilliantScanner brilliants,
-                             CriticalSequenceScanner critical) {
+                             CriticalSequenceScanner critical, RecentGames recent) {
         this.library = library;
         this.deviations = deviations;
         this.brilliants = brilliants;
         this.critical = critical;
+        this.recent = recent;
+    }
+
+    /**
+     * Les {@code count} dernières parties, lues directement chez Chess.com sans import (revue rapide).
+     * Le client envoie ensuite chaque PGN à {@code POST /api/analysis}.
+     */
+    @GetMapping("/recent")
+    public List<GameResponse> recentGames(@PathVariable String username, @RequestParam(defaultValue = "3") int count) {
+        return recent.latest(Username.of(username), count).stream().map(GameResponse::from).toList();
     }
 
     /**
@@ -113,10 +125,14 @@ public class LibraryController {
                 report.groups().stream().map(DeviationGroupResponse::from).toList());
     }
 
-    /** Télécharge les parties du joueur depuis Chess.com (seulement les mois nouveaux ou récents). */
+    /**
+     * Télécharge les parties du joueur depuis Chess.com (seulement les mois nouveaux ou récents).
+     * {@code last} : ne garder que les N dernières parties (absent = tout l'historique) ; le choix est mémorisé.
+     */
     @PostMapping("/import")
-    public GameLibrary.ImportReport importGames(@PathVariable String username) {
-        return library.importGames(Username.of(username));
+    public GameLibrary.ImportReport importGames(@PathVariable String username,
+                                                @RequestParam(required = false) Integer last) {
+        return library.importGames(Username.of(username), last);
     }
 
     /** Bilans par ouverture, de la pire à la meilleure. {@code timeClass} : BULLET, BLITZ, RAPID, DAILY. */
@@ -128,7 +144,7 @@ public class LibraryController {
         List<OpeningStatsResponse> stats = library.openingStats(player, tc).stream()
                 .map(OpeningStatsResponse::from).toList();
         int games = stats.stream().mapToInt(OpeningStatsResponse::games).sum();
-        return new OpeningsResponse(games, library.games(player).skipped(), stats);
+        return new OpeningsResponse(games, library.games(player).skipped(), library.importLimit(player), stats);
     }
 
     /** Parties du joueur, filtrables par famille d'ouverture, couleur et cadence. */
@@ -166,7 +182,8 @@ public class LibraryController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, e.getMessage());
     }
 
-    public record OpeningsResponse(int games, int skipped, List<OpeningStatsResponse> openings) {
+    /** {@code limit} : choix « N dernières parties » du dernier import ({@code null} = tout l'historique). */
+    public record OpeningsResponse(int games, int skipped, Integer limit, List<OpeningStatsResponse> openings) {
     }
 
     public record OpeningStatsResponse(String family, Color color, int games, int wins, int draws, int losses,

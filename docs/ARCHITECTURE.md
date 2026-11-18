@@ -18,6 +18,7 @@ famille d'ouverture et par couleur).
 - [6. Configuration](#6-configuration)
 - [7. Tests](#7-tests)
 - [8. Limites connues](#8-limites-connues)
+- [9. Appli Android (analyse express)](#9-appli-android-analyse-express)
 
 ---
 
@@ -357,16 +358,17 @@ sequenceDiagram
     participant F as FileGameStore
     participant O as OpeningClassifier
 
-    U->>C: POST /api/players/hikaru/import
-    C->>G: importGames(hikaru)
+    U->>C: POST /api/players/hikaru/import?last=200
+    C->>G: importGames(hikaru, 200)
     G->>S: months(hikaru)
     S-->>G: [2021-03, …, 2026-11]
     G->>F: months(hikaru) déjà stockés
-    loop mois absents + dernier mois stocké + plus récents
-        G->>S: monthPgn(hikaru, mois)
+    loop du plus récent au plus ancien, jusqu'à 200 parties (sans last : tous)
+        G->>S: monthPgn(hikaru, mois) si absent, dernier stocké ou plus récent
         G->>F: save(hikaru, mois, pgn)
     end
-    loop chaque partie de chaque mois stocké
+    G->>F: saveImportLimit(hikaru, 200)
+    loop parties des mois stockés, de la plus récente à la 200e
         G->>G: PgnSplitter → couleur, résultat, cadence
         G->>O: classify(coups) → ouverture + demi-coups théoriques
     end
@@ -377,6 +379,12 @@ sequenceDiagram
 ```
 
 Points clés :
+- **N dernières parties** (`last`, au choix 50 à 1000 dans la page) : l'import remonte les mois du
+  plus récent au plus ancien et s'arrête dès qu'il a `last` parties exploitables, donc seuls les mois
+  nécessaires sont téléchargés. Le choix est mémorisé (`import-limit.txt`) et s'applique à tout ce qui
+  lit la bibliothèque : bilans, sorties de théorie, coups brillants, séquences critiques, statistiques.
+  Les mois plus anciens déjà stockés restent sur le disque mais sont ignorés ; revenir à « Tout
+  l'historique » télécharge seulement les mois manquants.
 - **Pas de Stockfish** : l'ouverture se reconnaît avec la base, et le résultat se lit dans
   l'en-tête `[Result]`. Le classement de dizaines de milliers de parties prend quelques secondes.
 - **Couleur du joueur** : son pseudo est comparé, sans tenir compte de la casse, aux en-têtes
@@ -583,7 +591,13 @@ sinon le classement tiré de la perte.
 
 **`GameAnalysis`** (record) — le résultat complet : `opening` (null si aucune ouverture nommée
 n'est reconnue, ou `findOpening()` pour un `Optional`) et la liste immuable des `moves`.
-`bookMoves()` compte les coups théoriques du début de partie.
+`bookMoves()` compte les coups théoriques du début de partie. Pour la revue coup par coup, elle
+porte aussi les `criticalSequences`, les `reviews` (un `PlyReview` par coup, même nombre que
+`moves`, sinon liste vide) et `finalFen`, la position finale.
+
+**`PlyReview`** (record) — ce qu'il faut pour rejouer un coup sur l'échiquier : `ply`, `fenBefore`
+(position avant le coup), `uci` (coup joué, ex. `e2e4`), `bestUci` / `bestSan` (meilleur coup de
+Stockfish ; null en position de mat ou de pat). `playedBest()` dit si le coup joué était le meilleur.
 
 **`EngineScore`** (record) — la réponse brute d'un moteur : soit `CP` (centipions, 100 = un
 pion d'avance), soit `MATE` (mat en N coups ; N négatif = on se fait mater ; 0 = déjà maté).
@@ -682,7 +696,8 @@ de la plus longue ligne : inutile de rejouer une partie au-delà pour trouver so
 **`GameSource`** (interface) — `months(joueur)` et `monthPgn(joueur, mois)`. Implémentée par
 `ChessComClient` ; on pourrait ajouter Lichess de la même façon.
 
-**`GameStore`** (interface) — `months`, `save`, `read` par joueur et par mois. Implémentée par
+**`GameStore`** (interface) — `months`, `save`, `read` par joueur et par mois, plus
+`importLimit` / `saveImportLimit` (le choix « N dernières parties », vide = tout l'historique). Implémentée par
 `FileGameStore` ; on pourrait passer à une base de données sans toucher au reste.
 
 **`EvaluationCache`** (interface) — évaluations déjà calculées, par position. Implémentée par
@@ -769,6 +784,10 @@ Détails importants :
 - **Messages d'erreur clairs** : `firstUnreadableMove` retrouve le premier coup illisible pour
   dire « Coup illégal ou invalide au demi-coup 3 : Ke3 ».
 - Pour *N* coups, le moteur est appelé au plus *N + 1* fois (position de départ + une par coup).
+  La même recherche (`ChessEngine.analyse`) donne l'évaluation **et** le meilleur coup.
+- **Cache des 20 dernières analyses** (`CACHE_SIZE`, en mémoire, LRU), clé = la suite des coups SAN :
+  la même partie renvoyée avec d'autres en-têtes ou commentaires n'est pas réanalysée. Rouvrir une
+  partie dans l'analyse express est donc immédiat.
 
 **`InvalidGameException`** — levée si le PGN est vide ou contient un coup illégal ou illisible.
 Elle est transformée en **HTTP 400** par le contrôleur.
@@ -778,10 +797,20 @@ partie commence à chaque ligne d'en-tête `[Tag "valeur"]` qui suit des coups. 
 garde ses en-têtes, ses coups et son texte complet. (Restés dans l'application : c'est de la
 lecture de fichier, pas une règle d'échecs.)
 
-**`GameLibrary`** (`@Service`) — orchestre l'import (`importGames`), la lecture des parties
+**`GameLibrary`** (`@Service`) — orchestre l'import (`importGames`, avec ou sans limite de N dernières parties), la lecture des parties
 stockées (`games`, avec cache), les bilans (`openingStats`) et les filtres (`filter` par cadence,
 famille et couleur, du plus récent au plus ancien). Les dates PGN sont lues strictement :
-`2024.02.30` est refusée au lieu d'être transformée en 29 février.
+`2024.02.30` est refusée au lieu d'être transformée en 29 février. **Ordre des parties** : Chess.com
+range un mois de la plus récente à la plus ancienne ; on ne se fie pas à l'ordre du fichier,
+`chronological` trie par `UTCDate` + `UTCTime`, si bien qu'à date égale la plus récente passe bien en
+premier dans `filter`. `latestGame(pseudo, refresh)` rafraîchit l'import (seuls les derniers mois
+sont retéléchargés) puis renvoie la dernière partie ; sans réseau, elle se rabat sur les parties stockées.
+
+**`RecentGames`** (`@Service`) — les *N* dernières parties (1 à 10) d'**un pseudo quelconque**, lues
+directement chez Chess.com **sans import ni stockage** : mois le plus récent d'abord, au plus 3 mois
+en arrière, parties triées par date et heure. Il réutilise la conversion de `GameLibrary` (couleur,
+résultat, ouverture ; Chess960 et parties sans résultat écartés). C'est la base de l'analyse express
+et de la future appli Android.
 
 **`DeviationAnalyzer`** (`@Service`) — calcule une fois les sorties de théorie de toutes les
 parties (le résultat est recalculé après chaque import), puis fournit le bilan par ouverture
@@ -874,7 +903,8 @@ Le chargement prend une fraction de seconde (7 981 positions). Les données rest
 ### `infrastructure.storage` — l'adaptateur disque
 
 **`FileGameStore`** (`@Component`, implémente `GameStore`) — un fichier
-`<dir>/<pseudo>/<AAAA-MM>.pgn` par mois. L'écriture passe par un fichier temporaire puis un
+`<dir>/<pseudo>/<AAAA-MM>.pgn` par mois. Le choix « N dernières parties » est dans `<dir>/<pseudo>/import-limit.txt`
+(absent ou illisible = tout l'historique). L'écriture passe par un fichier temporaire puis un
 renommage : un fichier n'est jamais à moitié écrit. Les fichiers étrangers au format sont
 ignorés.
 
@@ -911,7 +941,9 @@ C'est le seul endroit où le domaine et Spring se rencontrent.
     ]
   }
   ```
-  `opening` vaut `null` si aucune ouverture n'est reconnue ;
+  `opening` vaut `null` si aucune ouverture n'est reconnue. Chaque coup porte aussi `fen` (position
+  avant le coup), `uci`, `bestUci` et `bestSan` ; la réponse contient `finalFen`, `criticalSequences`
+  et `headers` (joueurs, Elo, résultat, date, cadence, fin de partie, lien), lus dans le PGN ;
 - `AnalysisResponse` et `MoveResponse` (records internes) : le format JSON renvoyé. Ils
   recopient les valeurs calculées (`cpLoss`, `classification`, `bookMoves`), car Jackson ne
   sérialise pas les méthodes d'un record ;
@@ -922,8 +954,10 @@ C'est le seul endroit où le domaine et Spring se rencontrent.
 
 | Requête | Rôle |
 |---|---|
-| `POST /import` | Importe les parties : `{availableMonths, downloadedMonths, games, skipped}` |
-| `GET /openings?timeClass=BLITZ` | Bilans par famille et par couleur, de la pire à la meilleure, avec les variantes |
+| `POST /import?last=200` | Importe les parties (`last` absent = tout l'historique ; le choix est mémorisé) : `{availableMonths, downloadedMonths, games, skipped, limit}` |
+| `GET /recent?count=3` | Les `count` dernières parties (1 à 10), lues chez Chess.com sans import (environ 2 s) |
+| `POST /last-game?refresh=true` | Rafraîchit l'import et renvoie la dernière partie stockée |
+| `GET /openings?timeClass=BLITZ` | Bilans par famille et par couleur, de la pire à la meilleure, avec les variantes ; `limit` = choix du dernier import |
 | `GET /games?family=…&color=WHITE&timeClass=…` | Parties filtrées (date, adversaire, résultat, ouverture, lien, PGN) |
 | `GET /stats?timeClass=…` | Statistiques générales : bilans par dimension (`HOUR`, `DAYPART`, `WEEKDAY`, `WEEKEND`, `SESSION`, `STREAK`, `ELO_GAP`, `LENGTH`, `TIME_CLASS`, `COLOR`), écarts marquants, façons de gagner et de perdre, types de parties |
 | `POST /critical/scan?games=20` | Lance la recherche des séquences critiques dans les N parties les plus récentes |
@@ -938,10 +972,35 @@ indisponible → **502**.
 
 ### Interface web
 
-**`static/index.html`** — page autonome servie par Spring sur `/` : HTML, CSS et JavaScript
-dans un seul fichier, sans aucune librairie externe. Elle appelle `POST /api/analysis` et
-affiche l'ouverture reconnue, un résumé par camp (perte moyenne **hors coups théoriques**),
-une courbe d'évaluation et le tableau des coups.
+Deux pages servies par Spring, sans aucune librairie externe, qui partagent deux fichiers :
+
+| Fichier | Rôle |
+|---|---|
+| `static/style.css` | Styles communs (couleurs, tableaux, échiquier, revue), mode sombre, mise en page téléphone |
+| `static/board.js` | Code commun : libellés, formats, **échiquier SVG** (`boardSvg`, flèches, badges), **revue d'une partie** (`gameReview`, `reviewGraph`, précision) |
+| `static/index.html` | L'application complète (`/`) |
+| `static/express.html` + `static/express.js` | La page légère **Analyse express** (`/express.html`), aussi embarquée telle quelle dans l'appli Android |
+
+**`static/index.html`** appelle `POST /api/analysis` et affiche l'ouverture reconnue, un résumé par
+camp (perte moyenne **hors coups théoriques**), une courbe d'évaluation et le tableau des coups. En
+haut, un lien mène à l'analyse express.
+
+**`static/express.html`** — **« Analyse express : tes 3 dernières parties »** : un pseudo (n'importe
+lequel, pas besoin d'import), un bouton, et les 3 dernières parties arrivent. Elles sont analysées
+**une par une** (environ 30 à 40 s chacune sur le serveur) ; la première prête s'ouvre aussitôt et les
+autres se remplissent pendant qu'on la regarde. `express.js` passe par un objet `expressApi` à deux
+implémentations : **HTTP** dans le navigateur (`GET /recent`, `POST /api/analysis`) et **pont natif**
+dans l'appli Android (voir [section 9](#9-appli-android-analyse-express)), qui donne en plus la
+progression position par position. Sur téléphone, les parties défilent sur une ligne.
+La revue (`gameReview`, réutilisable) ressemble à celle de Lichess ou Chess.com :
+- échiquier SVG avec **barre d'évaluation**, joueurs et Elo, orienté du côté du joueur ;
+- navigation ⏮ ◀ ▶ ⏭, retournement, et clavier ← → Début Fin (les flèches restent libres dans les
+  champs de saisie) ;
+- dernier coup surligné selon son jugement, avec un badge `?!`, `?`, `??` ou `!!` ;
+- case « montrer le meilleur coup » : flèche rouge pour le coup joué, verte pour celui de Stockfish
+  (pas pour les coups théoriques) ;
+- précision par camp (formule de Lichess) et nombre de coups par catégorie ;
+- liste des coups cliquable et courbe d'évaluation cliquable.
 
 La section **« Mes parties Chess.com »** permet de saisir son pseudo (mémorisé dans le
 navigateur), d'importer ses parties et de filtrer par cadence. Si le pseudo est déjà mémorisé et
@@ -1038,9 +1097,11 @@ performants, l'augmenter peut aider.
 | `UciParserTest` | Lecture des lignes UCI (cp, mate, bornes, lignes invalides) | Non |
 | `UsernameTest`, `GameOutcomeTest`, `TimeClassTest`, `ScoreCardTest`, `ImportedGameTest` | Pseudos valides et invalides (`../`, accents, longueurs 2/3 et 25/26), résultats, bornes de cadence (179/180 s, 599/600 s), score | Non |
 | `PgnSplitterTest`, `OpeningClassifierTest`, `OpeningStatsCalculatorTest` | Découpage multi-parties, reconnaissance d'ouverture, regroupements et tri | Non |
-| `GameLibraryTest` | Import complet avec une fausse source : couleur, parties ignorées, import incrémental, filtres, dates impossibles | Non |
+| `GameLibraryTest` | Import complet avec une fausse source : couleur, parties ignorées, import incrémental, filtres, dates impossibles, N dernières parties (mois téléchargés, choix mémorisé, retour à tout l'historique) | Non |
+| `RecentGamesTest` | Dernières parties sans stockage : ordre Chess.com (plus récente d'abord), heure à date égale, mois précédents, limite de 3 mois, bornes 1 / 10, dernière partie avec repli hors ligne | Non |
+| `GameReviewDataTest` | Données de revue : position avant chaque coup, UCI, meilleur coup, mat, cache des analyses (même partie, taille bornée) | Non (faux moteur) |
 | `ChessComClientTest` | Contre un **faux serveur HTTP local** : 404, 429 retenté, 5xx, erreur réseau, User-Agent | Non (aucun appel Internet) |
-| `FileGameStoreTest` | Écriture et lecture, remplacement, fichiers étrangers, séparation des joueurs | Non |
+| `FileGameStoreTest` | Écriture et lecture, remplacement, fichiers étrangers, séparation des joueurs, limite d'import (absente, fichier abîmé) | Non |
 | `SacrificeDetectorTest`, `BrilliantRuleTest` | Échanges (pièce défendue, clouage, prise en passant, promotion, mat), bornes 199/200, 20/21 cp, +3, −1 | Non |
 | `BrilliantScannerTest`, `FileEvaluationCacheTest` | Recherche en arrière-plan (trouvée, refusée, pas de doublon, relance après import, échec du moteur), cache sur disque après redémarrage, lignes abîmées | Non (faux moteur) |
 | `DeviationModelTest`, `DeviationFinderTest`, `PositionEvaluatorTest`, `DeviationAnalyzerTest` | Sortie par le joueur ou par l'adversaire, Bongcloud théorique, coups théoriques proposés, regroupement, cache, limite de 20 évaluations, Stockfish indisponible | Non (faux moteur) |
@@ -1094,6 +1155,76 @@ du vrai moteur.
   1 h 20 pour 5 000 parties sur un portable). Les sacrifices qui laissent une **autre** pièce en
   prise ne sont pas détectés. La liste des brillants trouvés est en mémoire : après un
   redémarrage, il faut relancer la recherche, qui va vite grâce au cache des évaluations.
+- **Analyse express** : 3 parties prennent 1 à 2 minutes au total la première fois (Stockfish
+  partagé, parties analysées l'une après l'autre). `GameAnalyzer` n'utilise pas le cache disque
+  des évaluations : son cache de 20 analyses est en mémoire et se perd au redémarrage.
 - **Case en passant ignorée** pour reconnaître les positions théoriques : deux positions qui ne
   diffèrent que par un droit de prise en passant sont considérées identiques. Ce cas est sans
   effet en pratique.
+- **Appli Android** : téléphones **arm64** seulement (presque tous depuis 2017), Android 8 ou plus.
+  APK de 83 Mo, dont 80 Mo pour Stockfish et son réseau de neurones. L'analyse s'arrête si l'appli
+  est fermée (pas de service en arrière-plan). Les séquences critiques ne sont pas renvoyées
+  (la revue express ne les affiche pas).
+
+---
+
+## 9. Appli Android (analyse express)
+
+Une petite appli (dossier **`android/`**, projet Gradle séparé du projet Maven) qui ne contient que
+l'analyse express, **avec Stockfish embarqué** : aucune connexion au serveur, seulement à l'API
+publique Chess.com. Elle s'installe à la main (APK, pas de Play Store).
+
+```text
+┌─────────────── téléphone ───────────────────────────────────────────────┐
+│  WebView : express.html + express.js + board.js + style.css (assets)     │
+│      │  window.ChessalizerAndroid.call(id, "recent" | "analyse", arg)    │
+│      ▼                                ▲ __chessalizerReply / __Progress  │
+│  MainActivity.Bridge ── un seul fil ──┘                                  │
+│      ▼                                                                   │
+│  ExpressService ──► RecentGames ──► ChessComHttpSource ──► api.chess.com │
+│      └──────────► GameAnalyzer ──► ProgressEngine ──► StockfishEngine    │
+│                                                         └► libstockfish.so (processus UCI) │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+**Rien n'est dupliqué** : au build, Gradle copie dans `app/build/generated/shared` :
+- le **cœur Java** du serveur : tout `domain`, `GameAnalyzer`, `RecentGames`, `GameLibrary`,
+  `PgnSplitter`, la base d'ouvertures (`LichessOpeningBook` et `openings/*.tsv`) et le pilote
+  `StockfishEngine` ;
+- les 4 fichiers de la page express ;
+- l'exécutable **Stockfish 19 pour Android arm64**, renommé `libstockfish.so`. Android n'extrait
+  dans un dossier exécutable que les bibliothèques natives (`nativeLibraryDir`, avec
+  `useLegacyPackaging`) : c'est ainsi que les applis d'échecs embarquent un moteur ;
+- la licence de Stockfish (GPL v3), dans `assets/web/stockfish-licence.txt`.
+
+Le code partagé est compilé en Java 17 pour Android 8+ (`minSdk 26`), avec le *desugaring* des
+bibliothèques Java. **Android lint** (`./gradlew lintDebug`) bloque tout appel à une API Java trop
+récente pour les vieux téléphones : c'est pourquoi le cœur évite `List.getFirst()`,
+`List.reversed()`, `Stream.takeWhile` et `StringBuilder.isEmpty()`. Les annotations Spring du code
+partagé ne servent qu'à la compilation (`compileOnly`).
+
+Classes propres à l'appli (`fr.mehdi.chessalizer.android`) :
+
+| Classe | Rôle |
+|---|---|
+| `MainActivity` | WebView sur `https://appassets.androidplatform.net/assets/web/express.html` (`WebViewAssetLoader`, pour que `localStorage` garde le pseudo), pont JavaScript, liens externes vers le navigateur, arrêt de Stockfish à la fermeture, rechargement si le moteur de rendu plante. `ExpressService` (base d'ouvertures : plusieurs secondes au premier lancement) est construit dans le fil de travail, jamais sur le fil principal |
+| `ExpressService` | L'assemblage (l'équivalent de la config Spring) : `RecentGames` + `GameAnalyzer` sur les adaptateurs Android, sans stockage. Profondeur **14** (16 sur le serveur), 2 threads, 64 Mo de hash |
+| `ChessComHttpSource` | Adaptateur `GameSource` en `HttpURLConnection` (`java.net.http` n'existe pas sur Android), 3 essais sur 429 / 5xx |
+| `ProgressEngine` | Décorateur du moteur qui compte les positions analysées pour la barre de progression |
+| `ChessalizerApp`, `CrashReport` | Toute exception non rattrapée est écrite dans `crash.txt` ; au lancement suivant, une boîte de dialogue montre l'erreur (avec un bouton « Copier »), pour la transmettre sans câble USB |
+| `ExpressJson` | Même JSON que les réponses du serveur, pour qu'`express.js` marche à l'identique |
+
+**Construire l'APK** (Android SDK dans `~/tools/android-sdk`, Stockfish Android dans
+`~/tools/dl-stockfish-android`, chemins réglables par `local.properties` et `-PstockfishBinary=…`) :
+
+```bash
+cd android && ./gradlew lintDebug testDebugUnitTest assembleDebug
+```
+
+L'APK sort dans `android/app/build/outputs/apk/debug/app-debug.apk`. Pour l'installer : le copier sur
+le téléphone et l'ouvrir (autoriser l'installation depuis cette source), ou, téléphone branché en
+USB avec le débogage activé, `adb install -r app-debug.apk`.
+
+Tests (JVM, sans téléphone) : `ExpressServiceTest` (champs JSON lus par la page, ordre des parties,
+progression, cache, erreurs, et le vrai Stockfish du PC si `STOCKFISH_PATH` est défini) et
+`ChessComHttpSourceTest` (contre un faux serveur HTTP local : 404, 429 retenté, 503, serveur absent).

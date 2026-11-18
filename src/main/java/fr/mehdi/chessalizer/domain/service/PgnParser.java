@@ -11,8 +11,9 @@ import java.util.regex.Pattern;
  */
 public final class PgnParser {
 
-    private static final Pattern HEADER = Pattern.compile("(?m)^\\s*\\[[^\\]]*]\\s*$");
-    private static final Pattern BRACE_COMMENT = Pattern.compile("\\{[^}]*}");
+    // « ] » et « } » toujours échappés : le moteur regex d'Android (ICU) refuse une accolade fermante nue
+    private static final Pattern HEADER = Pattern.compile("(?m)^\\s*\\[[^\\]]*\\]\\s*$");
+    private static final Pattern BRACE_COMMENT = Pattern.compile("\\{[^\\}]*\\}");
     private static final Pattern LINE_COMMENT = Pattern.compile(";[^\\n]*");
     private static final Pattern NAG = Pattern.compile("\\$\\d+");
     private static final Pattern MOVE_NUMBER = Pattern.compile("\\d+\\.(\\.\\.)?");

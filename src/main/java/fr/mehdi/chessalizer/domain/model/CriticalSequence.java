@@ -17,7 +17,7 @@ public record CriticalSequence(Color color, List<Step> steps) {
         Objects.requireNonNull(color, "color");
         steps = List.copyOf(Objects.requireNonNull(steps, "steps"));
         if (steps.isEmpty()) throw new IllegalArgumentException("steps must not be empty");
-        if (steps.getFirst().ply().color() != color || steps.getLast().ply().color() != color) {
+        if (steps.get(0).ply().color() != color || steps.get(steps.size() - 1).ply().color() != color) {
             throw new IllegalArgumentException("a sequence starts and ends with a " + color + " move");
         }
         for (int i = 1; i < steps.size(); i++) {
@@ -51,16 +51,16 @@ public record CriticalSequence(Color color, List<Step> steps) {
 
     /** Position de départ de l'exercice : juste avant ton premier coup de la séquence. */
     public String startFen() {
-        return steps.getFirst().ply().fenBefore();
+        return steps.get(0).ply().fenBefore();
     }
 
     public EvaluatedPly first() {
-        return steps.getFirst().ply();
+        return steps.get(0).ply();
     }
 
     /** Le coup qui fait basculer la partie (ton dernier coup de la séquence). */
     public EvaluatedPly error() {
-        return steps.getLast().ply();
+        return steps.get(steps.size() - 1).ply();
     }
 
     /** Évaluation au début de la séquence (avant ton premier coup). */

@@ -36,6 +36,8 @@ public record GameAnalysis(Opening opening, List<AnalyzedMove> moves, List<Criti
 
     /** Nombre de coups théoriques au début de la partie. */
     public int bookMoves() {
-        return (int) moves.stream().takeWhile(AnalyzedMove::book).count();
+        int count = 0;                          // boucle plutôt que Stream.takeWhile, absent des vieux Android
+        while (count < moves.size() && moves.get(count).book()) count++;
+        return count;
     }
 }

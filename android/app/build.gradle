@@ -1,0 +1,116 @@
+plugins {
+    id 'com.android.application'
+}
+
+/*
+ * L'appli réutilise le cœur Java du serveur (domaine, analyse, base d'ouvertures, pilote Stockfish) :
+ * les sources sont copiées depuis ../src/main/java au build, rien n'est dupliqué dans le dépôt.
+ * Seule la page « Analyse express » (express.html + board.js + express.js + style.css) est embarquée.
+ */
+def serverRoot = rootProject.file('..')
+def sharedJava = [
+        'fr/mehdi/chessalizer/domain/**',
+        'fr/mehdi/chessalizer/application/GameAnalyzer.java',
+        'fr/mehdi/chessalizer/application/GameLibrary.java',
+        'fr/mehdi/chessalizer/application/RecentGames.java',
+        'fr/mehdi/chessalizer/application/PgnSplitter.java',
+        'fr/mehdi/chessalizer/application/PgnGame.java',
+        'fr/mehdi/chessalizer/application/InvalidGameException.java',
+        'fr/mehdi/chessalizer/infrastructure/openings/**',
+        'fr/mehdi/chessalizer/infrastructure/stockfish/**',
+]
+def sharedPages = ['express.html', 'express.js', 'board.js', 'style.css']
+
+// Exécutable Stockfish arm64 (release officielle sf_19). Surchargeable : -PstockfishBinary=... ou local.properties.
+def stockfishBinary = file(project.findProperty('stockfishBinary')
+        ?: "${System.getProperty('user.home')}/tools/dl-stockfish-android/stockfish/stockfish-android-arm64-universal")
+
+def gen = layout.buildDirectory.dir('generated/shared')
+
+def syncSharedJava = tasks.register('syncSharedJava', Sync) {
+    from(new File(serverRoot, 'src/main/java')) { include sharedJava }
+    into gen.map { it.dir('java') }
+}
+def syncSharedResources = tasks.register('syncSharedResources', Sync) {
+    from(new File(serverRoot, 'src/main/resources')) { include 'openings/**' }
+    into gen.map { it.dir('resources') }
+}
+def syncSharedAssets = tasks.register('syncSharedAssets', Sync) {
+    from(new File(serverRoot, 'src/main/resources/static')) { include sharedPages; into 'web' }
+    from(stockfishBinary.parentFile) { include 'Copying.txt'; into 'web'; rename { 'stockfish-licence.txt' } }
+    into gen.map { it.dir('assets') }
+}
+def syncStockfish = tasks.register('syncStockfish', Sync) {
+    doFirst {
+        if (!stockfishBinary.isFile()) throw new GradleException("Stockfish Android introuvable : $stockfishBinary (propriété stockfishBinary)")
+    }
+    // Android n'extrait et ne rend exécutables que les fichiers lib*.so de jniLibs
+    from(stockfishBinary) { rename { 'libstockfish.so' } }
+    into gen.map { it.dir('jniLibs/arm64-v8a') }
+}
+
+android {
+    namespace = 'fr.mehdi.chessalizer.android'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'fr.mehdi.chessalizer'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 3
+        versionName = '1.2'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    buildFeatures { buildConfig = true }   // version affichée dans le rapport de plantage
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled = true
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += gen.get().dir('java').asFile
+            resources.srcDirs += gen.get().dir('resources').asFile
+            assets.srcDirs += gen.get().dir('assets').asFile
+            jniLibs.srcDirs += gen.get().dir('jniLibs').asFile
+        }
+    }
+
+    packaging {
+        // l'exécutable doit être extrait sur le disque (nativeLibraryDir) pour pouvoir être lancé
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*'] }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            signingConfig = signingConfigs.debug   // installation directe (sideload), pas de Play Store
+        }
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+    }
+}
+
+tasks.named('preBuild') { dependsOn syncSharedJava, syncSharedResources, syncSharedAssets, syncStockfish }
+
+dependencies {
+    implementation 'com.github.bhlangonijr:chesslib:1.3.4'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'org.slf4j:slf4j-api:2.0.17'          // journalisation du code partagé (sans sortie sur Android)
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+
+    // Annotations Spring / Jakarta du code partagé : utiles à la compilation seulement
+    compileOnly 'org.springframework:spring-context:7.0.10'
+    compileOnly 'org.springframework.boot:spring-boot:4.1.2'
+    compileOnly 'jakarta.annotation:jakarta.annotation-api:3.0.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'          // vraie implémentation (android.jar n'a que des bouchons)
+}
