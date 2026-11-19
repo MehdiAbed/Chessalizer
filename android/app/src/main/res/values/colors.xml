@@ -1,4 +1,6 @@
 <resources>
-    <color name="background">#f6f5f2</color>
+    <!-- même fond que le thème sombre de la page (variable bg de style.css) -->
+    <color name="background">#161618</color>
+    <color name="bars">#1f1f22</color>
     <color name="icon_background">#2f6f4f</color>
 </resources>

@@ -6,6 +6,7 @@ import com.github.bhlangonijr.chesslib.move.MoveList;
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.Deviation;
 import fr.mehdi.chessalizer.domain.model.ImportedGame;
+import fr.mehdi.chessalizer.domain.model.TheoryMove;
 import fr.mehdi.chessalizer.domain.port.OpeningBook;
 
 import java.util.ArrayList;
@@ -67,12 +68,12 @@ public class DeviationFinder {
                 game.outcome(), game.timeClass(), game.link(), game.date()));
     }
 
-    /** Un coup théorique, dans les deux notations. */
-    record TheoryMove(String san, String uci) {
+    List<TheoryMove> theoryMoves(Board board) {
+        return theoryMoves(board, book);
     }
 
     /** Coups légaux dont la position résultante est dans la base, triés par notation algébrique. */
-    List<TheoryMove> theoryMoves(Board board) {
+    public static List<TheoryMove> theoryMoves(Board board, OpeningBook book) {
         String fen = board.getFen();
         List<TheoryMove> theory = new ArrayList<>();
         for (Move move : board.legalMoves()) {

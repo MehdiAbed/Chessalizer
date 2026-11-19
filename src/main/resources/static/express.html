@@ -2,11 +2,19 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>Chessalizer express</title>
+  <script>
+    // Appli Android (ou ?app pour l'essayer dans un navigateur) : écrans séparés et thème sombre
+    if (window.ChessalizerAndroid || /[?&]app\b/.test(location.search)) {
+      document.documentElement.classList.add('app');
+      document.documentElement.dataset.theme = 'dark';
+    }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="express">
 <main>
   <h1>Analyse express</h1>
   <p class="sub">Tes 3 dernières parties Chess.com, revues coup par coup avec Stockfish. Sans import : les parties sont lues directement chez Chess.com.<span class="web-only"> <a href="index.html">← Analyse complète</a></span></p>
@@ -17,13 +25,30 @@
       <button class="primary" id="express-go">Analyser mes 3 dernières parties</button>
       <span class="status" id="express-status"></span>
     </div>
-    <p class="hint">Les parties sont analysées l'une après l'autre ; la première s'affiche dès qu'elle est prête. Navigation : boutons, ou clavier ← → (Début / Fin).</p>
+    <p class="hint web-hint">Les parties sont analysées l'une après l'autre ; la première s'affiche dès qu'elle est prête. Navigation : glisse le doigt sur l'échiquier, touche ◀ ▶ ou un coup du bandeau ; au clavier ← → (Début / Fin).</p>
     <div class="lib-error" id="express-error"></div>
     <div class="row express-games" id="express-games"></div>
-    <div id="express-review"></div>
   </section>
 </main>
+
+<!-- Écran d'une partie. Sur le web il s'affiche sous la liste ; dans l'appli il occupe tout l'écran, sans défilement,
+     avec trois onglets : Échiquier (plateau + coups), Bilan (précision, courbe) et Ouverture (leçon). -->
+<section id="express-screen" data-tab="board">
+  <header class="screen-bar">
+    <button class="screen-back" id="express-back" aria-label="Retour aux parties">←</button>
+    <div class="screen-title" id="express-title"></div>
+    <nav class="screen-tabs" role="tablist">
+      <button data-tab="board" role="tab">Échiquier</button>
+      <button data-tab="stats" role="tab">Bilan</button>
+      <button data-tab="lesson" role="tab">Ouverture</button>
+    </nav>
+  </header>
+  <div id="express-review"></div>
+  <div id="express-lesson"></div>
+</section>
 <script src="board.js"></script>
+<script src="review.js"></script>
+<script src="lesson.js"></script>
 <script src="express.js"></script>
 <script>
   if (window.ChessalizerAndroid) document.querySelectorAll('.web-only').forEach(e => e.remove());

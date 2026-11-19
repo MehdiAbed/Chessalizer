@@ -2,6 +2,7 @@ package fr.mehdi.chessalizer.web;
 
 import fr.mehdi.chessalizer.application.GameAnalyzer;
 import fr.mehdi.chessalizer.application.InvalidGameException;
+import fr.mehdi.chessalizer.domain.model.TheoryMove;
 import fr.mehdi.chessalizer.domain.model.AnalyzedMove;
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.GameAnalysis;
@@ -52,9 +53,10 @@ public class AnalysisController {
      * {@code finalFen} : position après le dernier coup ; {@code headers} : joueurs, Elo, résultat…
      * Tout ce qu'il faut pour une revue coup par coup (web ou future appli Android).
      */
+    /** {@code theory} : coups qui restaient dans la théorie à la place du premier coup hors théorie (leçon d'ouverture). */
     public record AnalysisResponse(Opening opening, int bookMoves, List<MoveResponse> moves,
                                    List<CriticalSequenceResponse> criticalSequences, String finalFen,
-                                   GameHeaders headers) {
+                                   GameHeaders headers, List<TheoryMove> theory) {
         static AnalysisResponse from(GameAnalysis analysis, GameHeaders headers) {
             List<MoveResponse> moves = new java.util.ArrayList<>();
             for (int i = 0; i < analysis.moves().size(); i++) {
@@ -63,7 +65,7 @@ public class AnalysisController {
             }
             return new AnalysisResponse(analysis.opening(), analysis.bookMoves(), moves,
                     analysis.criticalSequences().stream().map(CriticalSequenceResponse::from).toList(),
-                    analysis.finalFen(), headers);
+                    analysis.finalFen(), headers, analysis.theoryAtExit());
         }
     }
 

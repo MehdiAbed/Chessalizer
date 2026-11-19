@@ -4,7 +4,15 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.graphics.Insets;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.JavascriptInterface;
@@ -36,6 +44,8 @@ public class MainActivity extends Activity {
     private static final String PAGE = "https://appassets.androidplatform.net/assets/web/express.html";
 
     private WebView web;
+    /** OnBackInvokedCallback (Android 13+), typé Object pour que la classe se charge sur les versions plus anciennes. */
+    private Object backCallback;
     private StockfishEngine stockfish;
     /** Construit dans le fil de travail (la base d'ouvertures prend plusieurs secondes au premier lancement). */
     private volatile ExpressService service;
@@ -86,6 +96,11 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                updateBackHandling();          // une partie ouverte ajoute une entrée d'historique (pushState)
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 if ("appassets.androidplatform.net".equals(url.getHost())) return false;
@@ -95,9 +110,64 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "ChessalizerAndroid");
-        setContentView(web);
+        web.setBackgroundColor(getColor(R.color.background));      // pas d'éclair blanc avant la page sombre
+        setContentView(withSystemBarPadding(web));
         web.loadUrl(PAGE);
         CrashReport.showIfAny(this);   // plantage au lancement précédent : on affiche l'erreur
+    }
+
+    /**
+     * Android 15+ dessine l'appli sous les barres système (bord à bord imposé) : on décale la page de leur hauteur
+     * pour que la barre du haut de la page (retour, onglets) et les boutons ◀ ▶ restent touchables.
+     */
+    private View withSystemBarPadding(View content) {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.bars));
+        root.addView(content, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+                        | WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+        return root;
+    }
+
+    /**
+     * Retour Android : ferme l'écran de la partie (historique de la WebView) ; sur la liste, comportement normal.
+     * Android 13+ : rappel enregistré seulement quand il y a un écran à fermer (le geste « retour prédictif »
+     * de la liste reste celui du système). Avant : onBackPressed.
+     */
+    private void updateBackHandling() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        boolean wanted = web.canGoBack();
+        if (wanted == (backCallback != null)) return;
+        if (wanted) {
+            OnBackInvokedCallback callback = () -> {
+                if (web.canGoBack()) web.goBack();
+                updateBackHandling();
+            };
+            backCallback = callback;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        } else {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
+    }
+
+    /** Android 12 et avant seulement : à partir de 13, c'est le rappel d'updateBackHandling qui reçoit le retour. */
+    @Override
+    @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation")
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else super.onBackPressed();
     }
 
     @Override

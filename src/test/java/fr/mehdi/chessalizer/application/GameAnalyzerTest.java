@@ -1,5 +1,6 @@
 package fr.mehdi.chessalizer.application;
 
+import fr.mehdi.chessalizer.domain.model.TheoryMove;
 import fr.mehdi.chessalizer.domain.model.AnalyzedMove;
 import fr.mehdi.chessalizer.domain.model.Color;
 import fr.mehdi.chessalizer.domain.model.EngineScore;
@@ -74,6 +75,27 @@ class GameAnalyzerTest {
 
     private static List<AnalyzedMove> analyze(String pgn) {
         return analyze(new FakeEngine(), pgn);
+    }
+
+    // ---------------------------------------------------------------- théorie à la sortie (leçon d'ouverture)
+
+    @Test
+    void theoryMovesAreGivenWhereTheGameLeavesTheBook() {
+        // 1. e4 e5 2. Nf3 Ke7 : 2… Ke7 sort de la théorie ; Nc6 ou Nf6 y restaient
+        var analysis = new GameAnalyzer(new FakeEngine(), realBook).analyze("1. e4 e5 2. Nf3 Ke7");
+
+        assertEquals(3, analysis.bookMoves());
+        var sans = analysis.theoryAtExit().stream().map(TheoryMove::san).toList();
+        assertTrue(sans.contains("Nc6"), sans.toString());
+        assertTrue(sans.contains("Nf6"), sans.toString());
+        assertFalse(sans.contains("Ke7"));
+        int i = sans.indexOf("Nc6");
+        assertEquals("b8c6", analysis.theoryAtExit().get(i).uci());
+    }
+
+    @Test
+    void noTheoryMovesWhenTheGameStaysInTheBook() {
+        assertTrue(new GameAnalyzer(new FakeEngine(), realBook).analyze("1. e4 e5 2. Nf3").theoryAtExit().isEmpty());
     }
 
     // ---------------------------------------------------------------- évaluation

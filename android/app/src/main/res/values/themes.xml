@@ -1,7 +1,8 @@
 <resources>
-    <style name="Theme.Chessalizer" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#2f6f4f</item>
-        <item name="android:navigationBarColor">#f6f5f2</item>
+    <!-- Thème sombre : la page est en sombre aussi (data-theme="dark"), pas d'éclair blanc au démarrage -->
+    <style name="Theme.Chessalizer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/bars</item>
+        <item name="android:navigationBarColor">@color/background</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
 </resources>

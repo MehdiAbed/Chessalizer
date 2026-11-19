@@ -68,6 +68,7 @@ async function runExpress() {
   $('express-go').disabled = true;
   $('express-status').textContent = 'Récupération des parties chez Chess.com…';
   $('express-review').innerHTML = '';
+  screen.classList.remove('open');
   try {
     const games = await expressApi.recent(name, 3);
     Object.assign(express, { player: name, games, analyses: {}, current: null, review: null });
@@ -94,7 +95,11 @@ async function runExpress() {
       renderExpressGames();
       if (express.current === null && express.games[i].state === 'ready') openExpressGame(i);
     }
-    $('express-status').textContent = `${games.length} partie${games.length > 1 ? 's' : ''} analysée${games.length > 1 ? 's' : ''}.`;
+    const ok = express.games.filter(g => g.state === 'ready').length;
+    const failed = express.games.find(g => g.state === 'error');
+    $('express-status').textContent = `${ok} partie${ok > 1 ? 's' : ''} analysée${ok > 1 ? 's' : ''}`
+      + (failed ? ` sur ${games.length}.` : '.');
+    if (failed) expressError(`Analyse impossible : ${failed.error}`);
   } catch (e) {
     $('express-status').textContent = '';
     expressError(e.message);
@@ -115,12 +120,93 @@ function renderExpressGames() {
     b.addEventListener('click', () => openExpressGame(Number(b.dataset.game))));
 }
 
+/*
+ * Appli : trois écrans fixes — la liste des parties, puis pour une partie l'onglet Échiquier (plateau + coups,
+ * rien ne défile) et l'onglet Bilan (précision, courbe). Le bouton retour d'Android ferme la partie.
+ * Navigateur : la partie s'affiche sous la liste, comme avant.
+ */
+const appMode = document.documentElement.classList.contains('app');
+const screen = $('express-screen');
+
 function openExpressGame(i) {
   express.current = i;
   renderExpressGames();
   const g = express.games[i];
   express.review = gameReview($('express-review'), express.analyses[i], { color: g.color, link: g.link, opening: g.opening });
+  openingLesson($('express-lesson'), express.analyses[i], { color: g.color, opening: g.opening, onJump: k => {
+    express.review.goTo(k);
+    if (appMode) setTab('board');
+    else screen.querySelector('.review-stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } });
+  $('express-title').innerHTML = `<span class="badge ${g.outcome}">${OUTCOMES[g.outcome]}</span>
+    <span class="screen-name">${COLORS[g.color] === 'Blancs' ? '♔' : '♚'} ${esc(g.opponent)}</span>`;
+  screen.classList.add('open');
+  if (appMode) {
+    if (!history.state?.game) history.pushState({ game: true }, '');   // retour Android = historique de la WebView
+    document.body.classList.add('screen-open');
+    setTab('board');
+  } else if (window.innerWidth <= 760) {
+    screen.querySelector('.review-stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
+
+function setTab(tab) {
+  screen.dataset.tab = tab;
+  screen.querySelectorAll('.screen-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  if (tab === 'board') {
+    // le bandeau était masqué : on recentre le coup courant
+    screen.querySelector('.review-strip .chip.current')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    showSwipeHint();
+  } else {
+    $(tab === 'lesson' ? 'express-lesson' : 'express-review').scrollTo(0, 0);
+    if (tab === 'lesson') {
+      // la ligne était masquée : on recentre son coup courant
+      screen.querySelector('.lesson-chips .chip.current')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }
+  }
+}
+
+/**
+ * Première ouverture d'un échiquier dans l'appli : un calque explique le glisser (doigt animé de gauche à droite).
+ * Il s'estompe quand on touche « OK » et ne revient plus (mémorisé dans localStorage).
+ */
+const SWIPE_HINT_KEY = 'chessalizer.swipeHintSeen';
+function showSwipeHint() {
+  if (!appMode) return;
+  try { if (localStorage.getItem(SWIPE_HINT_KEY)) return; } catch (e) { /* stockage indisponible : on montre */ }
+  const stage = screen.querySelector('.review-stage');
+  if (!stage || stage.querySelector('.swipe-hint')) return;
+  const hint = document.createElement('div');
+  hint.className = 'swipe-hint';
+  hint.innerHTML = `
+    <div class="swipe-demo" aria-hidden="true">
+      <span class="swipe-arrow">‹</span><span class="swipe-finger"></span><span class="swipe-arrow">›</span>
+    </div>
+    <p><strong>Glisse le doigt sur l'échiquier</strong></p>
+    <p>vers la <strong>gauche</strong> : coup suivant<br>vers la <strong>droite</strong> : coup précédent</p>
+    <button class="primary">OK</button>`;
+  // le calque ne doit pas faire avancer la partie : on garde ses gestes pour lui
+  for (const type of ['pointerdown', 'pointerup']) hint.addEventListener(type, e => e.stopPropagation());
+  hint.querySelector('button').addEventListener('click', () => {
+    try { localStorage.setItem(SWIPE_HINT_KEY, '1'); } catch (e) { /* ignoré */ }
+    hint.classList.add('hiding');
+    setTimeout(() => hint.remove(), 400);
+  });
+  stage.appendChild(hint);
+}
+
+function closeExpressGame() {
+  document.body.classList.remove('screen-open');
+}
+
+screen.querySelectorAll('.screen-tabs [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$('express-back').addEventListener('click', () => history.state?.game ? history.back() : closeExpressGame());
+window.addEventListener('popstate', () => { if (!history.state?.game) closeExpressGame(); });
+// Bilan : toucher la courbe amène à ce coup sur l'échiquier. Capture : la revue redessine la courbe pendant le clic ;
+// changement d'onglet après coup, sinon la courbe est déjà masquée quand la revue mesure où l'on a touché.
+$('express-review').addEventListener('click', e => {
+  if (appMode && e.target.closest('.review-graph svg')) setTimeout(() => setTab('board'));
+}, true);
 
 document.addEventListener('keydown', e => {
   const el = document.activeElement;
@@ -130,7 +216,7 @@ document.addEventListener('keydown', e => {
   if (!express.review || typing) return;
   const keys = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
   if (!(e.key in keys)) return;
-  if (!$('express-review').getBoundingClientRect().height) return;
+  if (!screen.classList.contains('open') || (appMode && !document.body.classList.contains('screen-open'))) return;
   e.preventDefault();
   express.review.step(keys[e.key]);
 });

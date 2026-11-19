@@ -593,7 +593,10 @@ sinon le classement tiré de la perte.
 n'est reconnue, ou `findOpening()` pour un `Optional`) et la liste immuable des `moves`.
 `bookMoves()` compte les coups théoriques du début de partie. Pour la revue coup par coup, elle
 porte aussi les `criticalSequences`, les `reviews` (un `PlyReview` par coup, même nombre que
-`moves`, sinon liste vide) et `finalFen`, la position finale.
+`moves`, sinon liste vide), `finalFen`, la position finale, et `theoryAtExit` : les coups
+théoriques (`TheoryMove` : `san`, `uci`) qui restaient possibles à la place du premier coup hors
+théorie (calculés par `DeviationFinder.theoryMoves`, vide si la partie ne sort pas de la théorie) ;
+l’API les renvoie dans le champ `theory`, pour la leçon d’ouverture.
 
 **`PlyReview`** (record) — ce qu'il faut pour rejouer un coup sur l'échiquier : `ply`, `fenBefore`
 (position avant le coup), `uci` (coup joué, ex. `e2e4`), `bestUci` / `bestSan` (meilleur coup de
@@ -977,7 +980,9 @@ Deux pages servies par Spring, sans aucune librairie externe, qui partagent deux
 | Fichier | Rôle |
 |---|---|
 | `static/style.css` | Styles communs (couleurs, tableaux, échiquier, revue), mode sombre, mise en page téléphone |
-| `static/board.js` | Code commun : libellés, formats, **échiquier SVG** (`boardSvg`, flèches, badges), **revue d'une partie** (`gameReview`, `reviewGraph`, précision) |
+| `static/board.js` | Code commun : libellés, formats, **échiquier SVG** fixe (`boardSvg`, flèches, badges), **échiquier animé** (`animatedBoard`), courbe (`reviewGraph`), précision |
+| `static/review.js` | **Revue d'une partie** (`gameReview`) : page express et appli Android |
+| `static/lesson.js` | **Leçon d'ouverture** (`openingLesson`) : ligne à retenir, erreurs d'ouverture, exercice |
 | `static/index.html` | L'application complète (`/`) |
 | `static/express.html` + `static/express.js` | La page légère **Analyse express** (`/express.html`), aussi embarquée telle quelle dans l'appli Android |
 
@@ -992,15 +997,49 @@ autres se remplissent pendant qu'on la regarde. `express.js` passe par un objet 
 implémentations : **HTTP** dans le navigateur (`GET /recent`, `POST /api/analysis`) et **pont natif**
 dans l'appli Android (voir [section 9](#9-appli-android-analyse-express)), qui donne en plus la
 progression position par position. Sur téléphone, les parties défilent sur une ligne.
-La revue (`gameReview`, réutilisable) ressemble à celle de Lichess ou Chess.com :
-- échiquier SVG avec **barre d'évaluation**, joueurs et Elo, orienté du côté du joueur ;
-- navigation ⏮ ◀ ▶ ⏭, retournement, et clavier ← → Début Fin (les flèches restent libres dans les
-  champs de saisie) ;
-- dernier coup surligné selon son jugement, avec un badge `?!`, `?`, `??` ou `!!` ;
+La revue (`gameReview`, dans `review.js`) est pensée d'abord pour le téléphone, à la manière de Chess.com :
+- **échiquier animé** (`animatedBoard`, dans `board.js`) : chaque pièce est un élément gardé d'une
+  position à l'autre et **glisse** vers sa nouvelle case (transition CSS de 0,22 s). Le coup joué dit
+  quelle pièce bouge, en avant comme en arrière ; le roque, la prise en passant, la promotion et les
+  sauts de plusieurs coups sont appariés par type de pièce, au plus près. Les pièces prises
+  s'estompent, et réapparaissent quand on recule ;
+- **pastille de qualité sur l'échiquier** pour **chaque** coup, dans le coin de la case d'arrivée :
+  livre (théorie), `!!`, `★` (meilleur), `✓` (bon), `?!`, `?`, `??`, avec les cases de départ et
+  d'arrivée teintées de la même couleur ;
+- **l'échiquier prend presque toute la largeur** du téléphone (marges réduites, barre d'évaluation
+  fine) et l'ouverture d'une partie le fait défiler en haut de l'écran ; sur grand écran, il est limité
+  par la hauteur de la fenêtre ;
+- **navigation** : glisser le doigt sur l'échiquier (vers la gauche = coup suivant, vers la droite =
+  précédent ; un geste surtout vertical fait défiler la page), deux **gros boutons ◀ ▶** (pas de
+  boutons Début / Fin à côté : ils faisaient sauter à la fin de la partie par erreur), bandeau des
+  coups qui défile et se centre sur le coup courant (téléphone), liste en colonnes (grand écran),
+  courbe cliquable, clavier ← → Début Fin ;
+- **appli Android** (`html.app`, aussi avec `express.html?app` dans un navigateur) : **thème sombre**
+  imposé (`data-theme="dark"` ; sur le web, le thème suit le système) et **écrans fixes** au lieu d'une
+  page qui défile : la liste des parties, puis la partie en plein écran (`#express-screen`) avec une
+  barre (retour, adversaire, onglets) et trois onglets. **Échiquier** : joueurs, plateau, bandeau des
+  coups, coup courant, ◀ ▶ en bas ; rien ne défile, l'échiquier est dimensionné pour que tout tienne
+  (`min(largeur, 100dvh − 350px)`), et le glisser ne sert qu'aux coups. À la toute première ouverture,
+  un calque sur l'échiquier montre le geste (doigt animé, « gauche : coup suivant, droite : coup
+  précédent ») ; il s'estompe sur « OK » et ne revient plus (`chessalizer.swipeHintSeen` dans
+  `localStorage`). **Bilan** : précision, coups
+  par qualité, courbe (la toucher ramène à ce coup sur l'échiquier), lien Chess.com. Le bouton
+  retour d'Android ferme la partie (`history.pushState`, puis `OnBackInvokedCallback` côté
+  `MainActivity`, enregistré seulement quand la WebView peut revenir en arrière). Android 15+
+  dessine sous les barres système : `MainActivity` décale la page de leur hauteur ;
+- **leçon d'ouverture** (`lesson.js`, onglet **Ouverture** de l'appli, sous la revue sur le web),
+  pour retenir la ligne et ne pas refaire la même erreur : (1) **la ligne à retenir**, rejouée coup
+  par coup sur un échiquier animé (tes coups encadrés), jusqu'à la sortie de théorie : coup joué en
+  rouge, coups théoriques (`theory`) en vert, et qui en est sorti ; (2) **ce qu'il fallait jouer** :
+  tes 5 erreurs les plus coûteuses de la phase d'ouverture (imprécision, erreur, gaffe), mini
+  échiquier avec les deux flèches, perte en pions, meilleur coup, bouton « Voir dans la partie » ;
+  (3) **entraîne-toi** : pour chacun de tes coups théoriques, la sortie de théorie et chaque erreur,
+  toucher la pièce puis la case d'arrivée ; deux essais avant de proposer la réponse (flèche
+  verte), barre de progression, score « du premier coup » et « Recommencer » ;
+- barre d'évaluation, joueurs et Elo, orientation du côté du joueur, bouton « Retourner » ;
 - case « montrer le meilleur coup » : flèche rouge pour le coup joué, verte pour celui de Stockfish
   (pas pour les coups théoriques) ;
-- précision par camp (formule de Lichess) et nombre de coups par catégorie ;
-- liste des coups cliquable et courbe d'évaluation cliquable.
+- précision par camp (formule de Lichess) et nombre de coups par catégorie.
 
 La section **« Mes parties Chess.com »** permet de saisir son pseudo (mémorisé dans le
 navigateur), d'importer ses parties et de filtrer par cadence. Si le pseudo est déjà mémorisé et
@@ -1176,7 +1215,7 @@ publique Chess.com. Elle s'installe à la main (APK, pas de Play Store).
 
 ```text
 ┌─────────────── téléphone ───────────────────────────────────────────────┐
-│  WebView : express.html + express.js + board.js + style.css (assets)     │
+│  WebView : express.html + express.js + board.js + review.js + style.css │
 │      │  window.ChessalizerAndroid.call(id, "recent" | "analyse", arg)    │
 │      ▼                                ▲ __chessalizerReply / __Progress  │
 │  MainActivity.Bridge ── un seul fil ──┘                                  │

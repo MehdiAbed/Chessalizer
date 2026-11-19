@@ -12,9 +12,11 @@ import java.util.Optional;
  * @param criticalSequences les séquences critiques des deux camps, dans l'ordre de la partie
  * @param reviews           pour chaque coup (même ordre que {@code moves}) : position, coup UCI, meilleur coup
  * @param finalFen          position après le dernier coup (null si inconnue)
+ * @param theoryAtExit      coups qui restaient dans la théorie à la place du premier coup hors théorie
+ *                          (vide si la partie ne sort pas de la théorie ou si l'information manque)
  */
 public record GameAnalysis(Opening opening, List<AnalyzedMove> moves, List<CriticalSequence> criticalSequences,
-                           List<PlyReview> reviews, String finalFen) {
+                           List<PlyReview> reviews, String finalFen, List<TheoryMove> theoryAtExit) {
 
     public GameAnalysis {
         moves = List.copyOf(Objects.requireNonNull(moves, "moves"));
@@ -23,6 +25,13 @@ public record GameAnalysis(Opening opening, List<AnalyzedMove> moves, List<Criti
         if (!reviews.isEmpty() && reviews.size() != moves.size()) {
             throw new IllegalArgumentException("one review per move expected");
         }
+        theoryAtExit = theoryAtExit == null ? List.of() : List.copyOf(theoryAtExit);
+    }
+
+    /** Sans les coups théoriques à la sortie. */
+    public GameAnalysis(Opening opening, List<AnalyzedMove> moves, List<CriticalSequence> criticalSequences,
+                        List<PlyReview> reviews, String finalFen) {
+        this(opening, moves, criticalSequences, reviews, finalFen, List.of());
     }
 
     /** Sans séquences critiques ni données de revue. */

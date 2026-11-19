@@ -8,15 +8,26 @@
   --series-other: #9c9b95;
   --better: #2a78d6; --worse: #e34948; --neutral: #9c9b95;
 }
+/* Thème sombre : celui du système, ou imposé par data-theme="dark" (appli Android) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #161618; --panel: #1f1f22; --text: #ececee; --muted: #9a9aa0; --border: #333338;
     --accent: #4fa577; --accent-text: #0e1a13;
     --white-area: #d9d9dc; --black-area: #2a2a2e; --grid: #3a3a40;
     --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #9085e9;
     --series-other: #6a6964;
     --better: #3987e5; --worse: #e66767; --neutral: #6a6964;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #161618; --panel: #1f1f22; --text: #ececee; --muted: #9a9aa0; --border: #333338;
+  --accent: #4fa577; --accent-text: #0e1a13;
+  --white-area: #d9d9dc; --black-area: #2a2a2e; --grid: #3a3a40;
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #9085e9;
+  --series-other: #6a6964;
+  --better: #3987e5; --worse: #e66767; --neutral: #6a6964;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body {
@@ -142,22 +153,61 @@ table.mini td, table.mini th { padding: 4px 6px; white-space: normal; }
 .express-game { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; min-width: 190px; }
 .express-game.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .express-game:disabled { cursor: default; opacity: .7; }
-.review { display: grid; grid-template-columns: minmax(0, 470px) minmax(0, 1fr); gap: 18px; align-items: start; }
+/* Revue d'une partie (page express / appli) : l'échiquier d'abord, le plus grand possible */
+.review { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 18px; align-items: start; }
 @media (max-width: 760px) { .review { grid-template-columns: 1fr; } }
-.review-board-row { display: flex; gap: 6px; align-items: stretch; }
-.review-board { flex: 1; min-width: 0; }
-.review-board svg.board { max-width: 440px; width: 100%; border-radius: 4px; }
-.evalbar { position: relative; width: 22px; flex: 0 0 22px; background: #403d39; border-radius: 3px; overflow: hidden; max-height: 440px; }
-.evalbar-fill { position: absolute; left: 0; right: 0; background: #f2f1ee; transition: height .25s ease; }
+.review-left, .review-right { min-width: 0; }      /* sinon le bandeau des coups élargit la colonne */
+.review-board-row { display: flex; gap: 5px; align-items: stretch; }
+.review-board { flex: 1; min-width: 0; max-width: calc(100vh - 170px); }
+.evalbar { position: relative; width: 20px; flex: 0 0 20px; background: #403d39; border-radius: 3px; overflow: hidden; }
+.evalbar-fill { position: absolute; left: 0; right: 0; background: #f2f1ee; transition: height .3s ease; }
 .evalbar-text { position: absolute; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 700; }
 .evalbar-text.bottom { bottom: 3px; color: #403d39; }
 .evalbar-text.top { top: 3px; color: #f2f1ee; }
 .player-bar { padding: 4px 2px; font-size: 14px; }
 .turn-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: 4px; }
-.review-nav button { min-width: 40px; }
+.review-stage { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+
+/* Échiquier animé : cases, teintes, pièces (éléments qui glissent), flèches, pastille */
+.aboard { position: relative; width: 100%; aspect-ratio: 1; container-type: inline-size; -webkit-tap-highlight-color: transparent; }
+.aboard > svg, .aboard-pieces { position: absolute; inset: 0; width: 100%; height: 100%; }
+.aboard-squares { border-radius: 4px; }
+.aboard-arrows { pointer-events: none; }
+.aboard .pc { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; will-change: transform;
+  transition: transform .22s cubic-bezier(.3, .7, .3, 1), opacity .2s ease; }
+.aboard .pc svg { width: 100%; height: 100%; }
+.aboard .pc.moving { z-index: 2; }
+.aboard .pc.entering, .aboard .pc.leaving { opacity: 0; }
+.aboard.no-anim .pc { transition: none; }
+.aboard .pw { fill: #fff; stroke: #222; stroke-width: 1.2px; paint-order: stroke; }
+.aboard .pb { fill: #222; stroke: #222; stroke-width: .5px; }
+.aboard-badge { position: absolute; z-index: 3; width: 6.2cqw; height: 6.2cqw; margin: -2.2cqw 0 0 -4cqw; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: #fff; font: 800 3.1cqw/1 system-ui, sans-serif;
+  letter-spacing: -.02em; box-shadow: 0 1px 3px rgba(0,0,0,.45), inset 0 0 0 .3cqw rgba(255,255,255,.9); pointer-events: none; }
+.aboard-badge svg { width: 68%; height: 68%; }
+.aboard-badge.pop { animation: badge-pop .32s ease-out .14s both; }
+@keyframes badge-pop { 0% { transform: scale(0); } 70% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .aboard .pc { transition: none; } .aboard-badge.pop { animation: none; } }
+
+.review-strip { position: relative; display: none; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 6px 0 2px;
+  padding: 2px 0; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+.review-strip::-webkit-scrollbar { display: none; }
+.review-strip .chip { flex: 0 0 auto; padding: 5px 9px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); cursor: pointer; white-space: nowrap; }
+.review-strip .chip b { color: var(--muted); font-weight: 500; }
+.review-strip .chip.book { color: var(--muted); }
+.review-strip .chip.current { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.review-strip .chip.current b { color: inherit; }
+.review-strip sup { font-weight: 700; margin-left: 1px; }
+.review-info { margin: 8px 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; min-height: 58px; }
+.info-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.info-line + .info-line { margin-top: 3px; }
+.review-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.review-nav .nav-big { height: 54px; font-size: 22px; touch-action: manipulation; }
+.review-nav .nav-big:disabled { opacity: .35; cursor: default; }
+.review-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.review-tools button { touch-action: manipulation; }
 .review-summary table.mini td, .review-summary table.mini th { padding: 2px 6px; }
-.review-info { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; min-height: 64px; }
-.review-moves { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.review-moves { max-height: 360px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; margin-top: 10px; }
 .mv-row { display: grid; grid-template-columns: 38px 1fr 1fr; border-bottom: 1px solid var(--border); }
 .mv-row:nth-child(odd) { background: var(--bg); }
 .mv-num { color: var(--muted); padding: 3px 6px; }
@@ -168,6 +218,20 @@ table.mini td, table.mini th { padding: 4px 6px; white-space: normal; }
 .mv sup { font-weight: 700; margin-left: 2px; }
 .review-graph { margin-top: 12px; }
 .review-curve { cursor: pointer; border-radius: 4px; }
+@media (max-width: 760px) {
+  .review-strip { display: flex; }
+  .review-moves { display: none; }
+}
+/* Téléphone (page express) : marges réduites, l'échiquier prend presque toute la largeur */
+@media (max-width: 640px) {
+  body.express main { padding: 10px 6px 40px; }
+  body.express .panel { padding: 10px 8px; border-radius: 8px; }
+  body.express h1 { font-size: 19px; }
+  body.express .sub { font-size: 14px; margin-bottom: 12px; }
+  body.express .evalbar { width: 12px; flex-basis: 12px; }
+  body.express .evalbar-text { display: none; }
+  body.express .review-board-row { gap: 3px; }
+}
 .seq-chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .viewer-nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
 .viewer-question { font-weight: 600; margin: 8px 0; }
@@ -182,3 +246,128 @@ table.mini td, table.mini th { padding: 4px 6px; white-space: normal; }
   .express-games { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .express-game { min-width: 150px; flex: 0 0 auto; }
 }
+
+/* Écran d'une partie (page express). Navigateur : sous la liste, dans un panneau, sans barre ni onglets. */
+#express-screen { display: none; }
+#express-screen.open { display: block; max-width: 960px; margin: -32px auto 48px; padding: 0 16px; }
+#express-screen.open #express-review { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.screen-bar { display: none; }
+@media (max-width: 640px) {
+  #express-screen.open { padding: 0 6px; }
+  #express-screen.open #express-review { padding: 10px 8px; border-radius: 8px; }
+}
+
+/* Appli Android (html.app, thème sombre) : écrans fixes. Liste des parties, puis la partie en plein écran
+   avec deux onglets : Échiquier (rien ne défile, l'échiquier est dimensionné pour tenir) et Bilan. */
+html.app body { overscroll-behavior: none; }
+html.app .web-hint, html.app .review .hint { display: none; }
+html.app main { padding: 18px 12px 24px; }
+html.app .row input[type=text] { max-width: none; flex: 1 1 100%; padding: 11px 12px; font-size: 16px; }
+html.app #express-go { flex: 1 1 100%; height: 48px; }
+html.app .express-games { flex-direction: column; flex-wrap: nowrap; overflow: visible; align-items: stretch; }
+html.app .express-game { width: 100%; min-width: 0; padding: 12px 14px; }
+html.app #express-screen.open { display: none; }
+html.app body.screen-open { overflow: hidden; }
+html.app body.screen-open main { display: none; }
+html.app body.screen-open #express-screen.open {
+  display: flex; flex-direction: column; position: fixed; inset: 0; margin: 0; padding: 0; max-width: none;
+  background: var(--bg); overflow: hidden;
+}
+html.app .screen-bar { display: flex; align-items: center; gap: 6px; height: 52px; flex: 0 0 52px; padding: 0 8px 0 2px;
+  background: var(--panel); border-bottom: 1px solid var(--border); }
+html.app .screen-back { width: 44px; height: 44px; padding: 0; border: none; background: none; font-size: 22px; touch-action: manipulation; }
+html.app .screen-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+html.app .screen-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+html.app .screen-tabs { display: flex; flex: 0 0 auto; background: var(--bg); border-radius: 9px; padding: 3px; }
+html.app .screen-tabs button { border: none; background: none; padding: 6px 11px; font-size: 14px; border-radius: 7px; color: var(--muted); touch-action: manipulation; }
+html.app .screen-tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+html.app #express-screen.open #express-review { flex: 1; min-height: 0; background: none; border: none; border-radius: 0; padding: 0; }
+html.app .review { display: block; height: 100%; }
+
+/* Onglet Échiquier : tout tient dans l'écran ; les gros boutons ◀ ▶ en bas, sous le pouce */
+html.app [data-tab="board"] #express-review { overflow: hidden; }
+html.app [data-tab="board"] .review-right,
+html.app [data-tab="board"] .review-graph,
+html.app [data-tab="board"] .review ~ .row { display: none; }
+html.app [data-tab="board"] .review-left { display: flex; flex-direction: column; height: 100%; padding: 4px 6px 10px; }
+html.app .review-stage { touch-action: none; }          /* rien ne défile : le glisser sert uniquement aux coups */
+html.app .review-board-row { justify-content: center; }
+html.app .review-board { flex: 0 1 auto; max-width: none; width: min(calc(100vw - 27px), calc(100dvh - 350px)); }
+html.app .player-bar { padding: 4px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.app .review-strip { display: flex; flex: 0 0 auto; }
+html.app .review-moves { display: none; }
+html.app .review-info { margin: 6px 0; flex: 0 0 auto; }
+html.app .review-tools { order: 1; flex: 0 0 auto; }
+html.app .review-nav { order: 2; margin: auto 0 0; padding-top: 8px; }
+html.app .evalbar { width: 12px; flex-basis: 12px; }
+html.app .evalbar-text { display: none; }
+
+/* Onglet Bilan : précision, nombre de coups par qualité, courbe (toucher = aller au coup), lien Chess.com */
+html.app [data-tab="stats"] #express-review { overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px 24px; }
+html.app [data-tab="stats"] .review-left { display: none; }
+html.app [data-tab="stats"] .review-summary table.mini { font-size: 15px; }
+html.app [data-tab="stats"] .review-summary table.mini td, html.app [data-tab="stats"] .review-summary table.mini th { padding: 7px 8px; }
+html.app [data-tab="stats"] .review-graph { margin-top: 18px; }
+
+/* Explication du glisser, à la première ouverture d'un échiquier dans l'appli (s'estompe sur « OK ») */
+html.app .review-stage { position: relative; }
+.swipe-hint { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 6px; padding: 20px; text-align: center; color: #fff; background: rgba(10, 10, 12, .78);
+  border-radius: 6px; transition: opacity .35s ease; animation: hint-in .3s ease-out; }
+.swipe-hint.hiding { opacity: 0; pointer-events: none; }
+.swipe-hint p { margin: 0; font-size: 15px; line-height: 1.45; }
+.swipe-hint button { margin-top: 14px; min-width: 120px; height: 44px; font-size: 16px; }
+.swipe-demo { position: relative; display: flex; align-items: center; justify-content: space-between; width: 170px; height: 56px; margin-bottom: 8px; }
+.swipe-arrow { font: 300 44px/1 system-ui, sans-serif; opacity: .7; }
+.swipe-finger { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+  background: rgba(255, 255, 255, .9); box-shadow: 0 0 0 7px rgba(255, 255, 255, .25); animation: swipe-demo 2.2s ease-in-out infinite; }
+@keyframes swipe-demo { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-48px); } 70% { transform: translateX(48px); } }
+@keyframes hint-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .swipe-finger { animation: none; } }
+
+/* Leçon d'ouverture (onglet « Ouverture » de l'appli ; sous la revue sur le web) */
+#express-lesson { display: none; }
+#express-screen.open #express-lesson { display: block; margin-top: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+html.app #express-screen.open #express-lesson { display: none; }
+html.app [data-tab="board"] #express-review, html.app [data-tab="stats"] #express-review { display: block; }
+html.app [data-tab="lesson"] #express-review { display: none; }
+html.app [data-tab="lesson"] #express-lesson { display: block !important; flex: 1; min-height: 0; margin: 0; overflow-y: auto;
+  overscroll-behavior: contain; background: none; border: none; border-radius: 0; padding: 14px 12px 28px; }
+.lesson { max-width: 560px; }
+.lesson h2 { margin: 2px 0 2px; font-size: 18px; line-height: 1.3; }
+.lesson-eco { font-family: ui-monospace, Consolas, monospace; color: var(--muted); font-size: 13px; }
+.lesson-head p { margin: 4px 0; }
+.lesson-part { margin-top: 22px; }
+.lesson-part h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 16px; }
+.lesson-part .step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-text); font-size: 13px; font-weight: 700; }
+.lesson-board { max-width: 420px; margin: 6px auto; }
+.lesson-board[data-board="quiz"] { cursor: pointer; touch-action: manipulation; }
+.lesson-caption, .lesson-prompt { min-height: 46px; margin: 6px 0; }
+.lesson-prompt { font-weight: 600; }
+.lesson-chips { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+.lesson-chips::-webkit-scrollbar { display: none; }
+.lesson-chips .chip { flex: 0 0 auto; padding: 5px 9px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); cursor: pointer; white-space: nowrap; }
+.lesson-chips .chip b { color: var(--muted); font-weight: 500; }
+.lesson-chips .chip.mine { border-color: var(--accent); }
+.lesson-chips .chip.exit { color: var(--blunder); }
+.lesson-chips .chip.current { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.lesson-chips .chip.current b { color: inherit; }
+.lesson-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.lesson-nav button { height: 46px; font-size: 16px; touch-action: manipulation; }
+.lesson-nav button:disabled { opacity: .35; cursor: default; }
+.lesson-mistake { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.lesson-mistake:last-child { border-bottom: none; }
+.lesson-mini { flex: 0 0 132px; }
+.lesson-mini svg.board { max-width: 132px; }
+.lesson-mistake-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lesson-jump { align-self: flex-start; margin-top: 4px; padding: 5px 10px; font-size: 13px; }
+.lesson-progress { display: flex; gap: 4px; margin: 6px 0; }
+.lesson-progress span { flex: 1; height: 5px; border-radius: 3px; background: var(--border); }
+.lesson-progress span.done { background: var(--accent); }
+.lesson-progress span.now { background: var(--muted); }
+.lesson-feedback { min-height: 24px; font-weight: 600; }
+.lesson-feedback.good { color: var(--best); }
+.lesson-feedback.bad { color: var(--blunder); }
+.lesson-feedback.reveal { color: var(--text); font-weight: 400; }
+html.app .screen-tabs button { padding: 6px 8px; font-size: 13px; }

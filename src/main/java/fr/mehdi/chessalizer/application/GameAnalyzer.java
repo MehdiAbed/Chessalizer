@@ -7,6 +7,8 @@ import fr.mehdi.chessalizer.domain.service.MaterialCounter;
 import fr.mehdi.chessalizer.domain.service.SacrificeDetector;
 import fr.mehdi.chessalizer.domain.service.CriticalSequenceFinder;
 import fr.mehdi.chessalizer.domain.service.Moves;
+import fr.mehdi.chessalizer.domain.service.DeviationFinder;
+import fr.mehdi.chessalizer.domain.model.TheoryMove;
 
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.move.Move;
@@ -123,7 +125,17 @@ public class GameAnalyzer {
             String best = bestMoves.get(i);
             reviews.add(new PlyReview(i + 1, fens.get(i), Moves.uci(moves.get(i)), best, Moves.sanOfUci(fens.get(i), best)));
         }
-        return new GameAnalysis(opening, result, criticalSequences(plies, bestMoves), reviews, board.getFen());
+        return new GameAnalysis(opening, result, criticalSequences(plies, bestMoves), reviews, board.getFen(),
+                theoryAtExit(fens, bookFlags));
+    }
+
+    /** Coups théoriques possibles à la place du premier coup hors théorie (leçon d'ouverture). */
+    private List<TheoryMove> theoryAtExit(List<String> fens, List<Boolean> bookFlags) {
+        int exit = bookFlags.indexOf(false);
+        if (exit < 0) return List.of();
+        Board before = new Board();
+        before.loadFromFen(fens.get(exit));
+        return DeviationFinder.theoryMoves(before, book);
     }
 
     private static List<Move> toMoves(List<String> sans) {

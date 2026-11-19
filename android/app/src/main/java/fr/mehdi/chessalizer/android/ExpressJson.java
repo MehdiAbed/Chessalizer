@@ -2,6 +2,7 @@ package fr.mehdi.chessalizer.android;
 
 import fr.mehdi.chessalizer.application.PgnGame;
 import fr.mehdi.chessalizer.application.PgnSplitter;
+import fr.mehdi.chessalizer.domain.model.TheoryMove;
 import fr.mehdi.chessalizer.domain.model.AnalyzedMove;
 import fr.mehdi.chessalizer.domain.model.GameAnalysis;
 import fr.mehdi.chessalizer.domain.model.ImportedGame;
@@ -60,6 +61,9 @@ final class ExpressJson {
         o.put("criticalSequences", new JSONArray());   // non utilisées par la revue express
         o.put("finalFen", nullable(analysis.finalFen()));
         o.put("headers", headers(pgn));
+        JSONArray theory = new JSONArray();                // coups théoriques à la sortie (leçon d'ouverture)
+        for (TheoryMove t : analysis.theoryAtExit()) theory.put(new JSONObject().put("san", t.san()).put("uci", t.uci()));
+        o.put("theory", theory);
         return o;
     }
 

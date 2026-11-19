@@ -19,7 +19,7 @@ def sharedJava = [
         'fr/mehdi/chessalizer/infrastructure/openings/**',
         'fr/mehdi/chessalizer/infrastructure/stockfish/**',
 ]
-def sharedPages = ['express.html', 'express.js', 'board.js', 'style.css']
+def sharedPages = ['express.html', 'express.js', 'board.js', 'review.js', 'lesson.js', 'style.css']
 
 // Exécutable Stockfish arm64 (release officielle sf_19). Surchargeable : -PstockfishBinary=... ou local.properties.
 def stockfishBinary = file(project.findProperty('stockfishBinary')
@@ -57,8 +57,8 @@ android {
         applicationId = 'fr.mehdi.chessalizer'
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = '1.2'
+        versionCode = 7
+        versionName = '1.6'
         ndk { abiFilters 'arm64-v8a' }
     }
 
