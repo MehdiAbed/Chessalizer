@@ -1,5 +1,7 @@
 # Architecture de Chessalizer
 
+*English version: [ARCHITECTURE.en.md](ARCHITECTURE.en.md)*
+
 Chessalizer est une application **Spring Boot 4 / Java 25** qui reçoit une partie d'échecs au
 format PGN, la fait analyser coup par coup par le moteur **Stockfish**, et classe chaque coup
 (théorique, meilleur coup, bon, imprécision, erreur, gaffe). Elle reconnaît aussi l'ouverture
